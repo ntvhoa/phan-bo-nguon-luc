@@ -3,9 +3,9 @@
 Trang web tĩnh để sinh viên tự xếp lịch dự án khi nguồn lực có hạn:
 
 1. **Dữ liệu bài toán:** nhập công việc, thời gian (ngày làm việc), việc trước và nguồn lực cần dùng (ví dụ “KS1, KS2”; cần 2 người cùng loại ghi “KS1:2”). Nạp bài khác bằng cách:
-   - **Tải file bài tập** (hoặc kéo thả file vào khung Bước 1): Excel `.xlsx` (lấy trang tính đầu tiên có bảng phù hợp), Word `.docx` (lấy bảng đầu tiên phù hợp trong file, ví dụ chính file lời giải có bảng đề bài) hoặc CSV. Trang nhận cột theo dòng tiêu đề (Mã, Tên công việc, Việc trước, Thời gian, Nguồn lực – thứ tự tùy ý), báo lại cột nào được nhận. Đọc Excel/Word cần kết nối mạng (tải bộ đọc SheetJS, mammoth từ cdnjs). File PDF chưa đọc được.
+   - **Tải file bài tập** (hoặc kéo thả file vào khung Bước 1): Excel `.xlsx` (lấy trang tính đầu tiên có bảng phù hợp), Word `.docx` (lấy bảng đầu tiên phù hợp trong file, ví dụ chính file lời giải có bảng đề bài) hoặc CSV. Trang nhận cột theo dòng tiêu đề (Mã, Tên công việc, Việc trước, Thời gian, Nguồn lực và cột tùy chọn Giờ/ngày mỗi nguồn lực – thứ tự tùy ý), báo lại cột nào được nhận. Ô Việc trước để trống hoặc ghi “—”, “-”, “không” = công việc bắt đầu từ đầu. Cột giờ/ngày ghi một số (áp cho mọi vị trí của công việc) hoặc “KS1: 5; KS2: 4”; số giờ đọc được điền vào bảng số người và số giờ ở Bước 2. Hướng dẫn chuẩn bị file có ngay trên trang (mục “Cách chuẩn bị file bài tập để tải lên”). Đọc Excel/Word cần kết nối mạng (tải bộ đọc SheetJS, mammoth từ cdnjs). File PDF chưa đọc được.
    - **Dán bảng** từ Excel, Word hoặc slide vào bảng nhập.
-   - **Tải file mẫu (CSV)** để có sẵn file đúng cấu trúc rồi điền.
+   - **Tải file mẫu (CSV)** để có sẵn file đúng cấu trúc rồi điền (có cả cột giờ/ngày); **Lưu bảng công việc (CSV)** xuất cả số giờ/ngày đang đặt ở Bước 2.
    - **Lưu bài / Mở bài đã lưu (.json)**: giữ cả giả định, điều kiện và lịch đang xếp – dùng để giảng viên giao bài cho sinh viên.
    Mục **Sơ đồ mạng lưới ban đầu (chưa xét giới hạn nguồn lực)** vẽ sơ đồ AON (có nút Start/End; trên mỗi ô ES, EF; dưới mỗi ô LS, slack, LF; đường găng tô đậm) kèm bảng tính đường găng.
 2. **Quy định và giả định** (đều sửa được):

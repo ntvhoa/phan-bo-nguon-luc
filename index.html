@@ -73,6 +73,10 @@ table.form input{width:90px;border-color:var(--line)}
 table.alloc input{width:64px;text-align:right;border-color:var(--line)}
 table.alloc input{width:52px}
 table.alloc input.q{width:40px}
+details.guide{margin-top:6px}
+details.guide summary{cursor:pointer}
+details.guide ol{margin:6px 0 0;padding-left:20px}
+details.guide ul{margin:4px 0;padding-left:18px}
 table.alloc th.sub{font-weight:normal;font-size:12px}
 table.alloc td.na{background:var(--head)}
 table.alloc input.err{border-color:var(--bad);background:var(--bad-soft)}
@@ -191,7 +195,23 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
     <button class="ghost" id="btnExport">Lưu bảng công việc (CSV)</button>
     <button class="ghost" onclick="openAll();window.print()">In / lưu PDF</button>
   </div>
-  <div class="note info noprint"><b>Nạp bài khác:</b> bấm “Tải file bài tập” (hoặc kéo thả file vào khung này) để chọn file Excel (.xlsx), Word (.docx – bảng công việc nằm trong một bảng của file) hoặc CSV; hoặc sao chép bảng từ Excel, Word, slide, bấm vào một ô trong bảng trên rồi dán (Ctrl+V). Trang nhận các cột Mã, Tên công việc, Việc trước, Thời gian, Nguồn lực theo dòng tiêu đề, thứ tự cột tùy ý; bảng dạng “Công việc | Việc thực hiện trước | Thời gian | Các nguồn lực” như slide cũng nhận được (mã lấy trong ngoặc ở cuối tên, ví dụ “(a)”). File Word có nhiều bảng thì trang lấy bảng đầu tiên phù hợp; file Excel lấy trang tính đầu tiên phù hợp. “Tải file mẫu” cho sẵn một file đúng cấu trúc để điền. Lưu bài dạng .json giữ cả giả định, điều kiện và lịch đang xếp. File PDF chưa đọc được.</div>
+  <div class="note info noprint"><b>Nạp bài khác:</b> bấm “Tải file bài tập” (hoặc kéo thả file vào khung này) để chọn file Excel (.xlsx), Word (.docx) hoặc CSV; hoặc sao chép bảng từ Excel, Word, slide, bấm vào một ô trong bảng trên rồi dán (Ctrl+V). “Tải file mẫu” cho sẵn một file đúng cấu trúc để điền. Lưu bài dạng .json giữ cả giả định, điều kiện và lịch đang xếp. File PDF chưa đọc được.
+    <details class="guide"><summary><b>Cách chuẩn bị file bài tập để tải lên</b></summary>
+      <ol>
+        <li><b>Một bảng, dòng đầu là tiêu đề cột.</b> Mỗi công việc một dòng; không gộp ô, không để dòng tổng cộng trong bảng. File Word có nhiều bảng thì trang lấy bảng đầu tiên phù hợp; file Excel lấy trang tính đầu tiên phù hợp.</li>
+        <li><b>Các cột trang nhận</b> (thứ tự tùy ý, trang nhận theo chữ trong tiêu đề; cột khác như “Người chịu trách nhiệm” được bỏ qua):
+          <ul>
+            <li><b>Mã</b> (tiêu đề có chữ “Mã”, “Ký hiệu”…): a, b, c… Không có cột mã thì trang lấy mã trong ngoặc ở cuối tên, ví dụ “Thiết kế M1 (c)”, hoặc số hiệu ở đầu tên, ví dụ “2.1”.</li>
+            <li><b>Tên công việc</b> (tiêu đề có chữ “Tên”, “Công việc”, “Gói công việc”…).</li>
+            <li><b>Việc trước</b> (tiêu đề có chữ “trước”): ghi mã các việc trước, cách nhau bằng dấu phẩy, ví dụ “e, g”. Công việc bắt đầu từ đầu dự án thì để trống hoặc ghi “—”, “-”, “không”.</li>
+            <li><b>Thời gian</b> (tiêu đề có chữ “Thời gian”, “Số ngày”): một số, đơn vị ngày làm việc, ví dụ “15”.</li>
+            <li><b>Nguồn lực</b> (tiêu đề có chữ “Nguồn lực”): tên các vị trí cách nhau bằng dấu phẩy, ví dụ “KS1, KS2”. Cần 2 người cùng vị trí thì ghi “KS1:2”. Tên vị trí phải viết giống nhau ở mọi dòng (KS1 và KS 1 bị coi là hai vị trí khác nhau).</li>
+            <li><b>Giờ/ngày mỗi nguồn lực</b> (tùy chọn; tiêu đề có chữ “giờ/ngày” hoặc “số giờ”): số giờ mỗi người làm cho công việc mỗi ngày. Ghi một số (ví dụ “5”) là áp cho mọi vị trí của công việc; các vị trí khác nhau thì ghi “KS1: 5; KS2: 4”. Không có cột này hoặc để trống thì trang ghi sẵn 8 giờ (cả ngày làm việc thông thường).</li>
+          </ul></li>
+        <li><b>Sau khi tải lên</b>, xem dòng báo “Trang nhận: …” để biết cột nào được nhận vào đâu, rồi kiểm tra bảng ở Bước 1, bảng số người và số giờ ở Bước 2, số người sẵn có mỗi vị trí (mặc định 1 người).</li>
+      </ol>
+    </details>
+  </div>
   <div id="msg"></div>
   <details id="cpmBox">
     <summary>Sơ đồ mạng lưới ban đầu (chưa xét giới hạn nguồn lực)</summary>
@@ -327,8 +347,8 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
 </footer>
 </main>
 <!-- ?v=… : đổi số khi sửa file .js để trình duyệt không dùng bản cũ đã lưu tạm -->
-<script src="pbnl.js?v=20261201a"></script>
-<script src="loigiai-mau.js?v=20261201a"></script>
+<script src="pbnl.js?v=20261201b"></script>
+<script src="loigiai-mau.js?v=20261201b"></script>
 <script>
 (function () {
   'use strict';
@@ -457,10 +477,12 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
     if (lines.length < 1) return { error: 'Không có dòng dữ liệu nào.' };
     var hd = lines[0].map(function (c) { return c.toLowerCase(); }), col, start = 0, used = {};
     function find(re) { for (var i = 0; i < hd.length; i++) if (!used[i] && re.test(hd[i])) { used[i] = 1; return i; } return -1; }
+    // cột tùy chọn: số giờ làm việc mỗi ngày của mỗi nguồn lực (tìm trước cột Thời gian vì tiêu đề có thể cũng có chữ "thời gian")
+    var cHrs = find(/giờ\s*\/\s*ngày|gio\s*\/\s*ngay|giờ làm|số giờ|hours?\s*\/\s*day|hours per day/);
     var cPred = find(/trước|truoc|pred|tiền nhiệm|phụ thuộc/), cDur = find(/thời gian|thoi gian|duration|time|số ngày|ngày/), cRes = find(/nguồn lực|nguon luc|resource|nhân lực|người thực hiện/);
     var cId = find(/^(mã|ma|id|code|kí hiệu|ký hiệu|stt)(?![a-zà-ỹđ0-9])/i), cName = find(/tên|công việc|cong viec|hoạt động|task|activity|nội dung/);
     var header = cDur >= 0 || cRes >= 0 || cPred >= 0;
-    if (header) { start = 1; col = { id: cId, name: cName, pred: cPred, dur: cDur, res: cRes }; }
+    if (header) { start = 1; col = { id: cId, name: cName, pred: cPred, dur: cDur, res: cRes, hrs: cHrs }; }
     else if (lines[0].length >= 5) col = { id: 0, name: 1, pred: 2, dur: 3, res: 4 };
     else if (lines[0].length === 4) col = { id: -1, name: 0, pred: 1, dur: 2, res: 3 };
     else return { error: 'Không nhận ra các cột. Bảng cần có dòng tiêu đề (Mã, Tên công việc, Việc trước, Thời gian, Nguồn lực).' };
@@ -473,23 +495,33 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
       if (!id && (m = name.match(/\(([^()]+)\)\s*$/))) { id = m[1].trim(); name = name.replace(/\s*\([^()]+\)\s*$/, ''); }
       if (!id && (m = name.match(/^(\d+(?:\.\d+)*)\.?\s/))) id = m[1];
       if (!id && name && name.length <= 4) { id = name; name = ''; }
-      return { id: id, name: name, pred: g('pred'), dur: g('dur').replace(/\s*(ngày|tuần|days?)$/i, ''), res: g('res') };
+      return { id: id, name: name, pred: g('pred'), dur: g('dur').replace(/\s*(ngày|tuần|days?)$/i, ''), res: g('res'), hrs: col.hrs >= 0 ? g('hrs') : '' };
     }).filter(function (r) { return r.id || r.name; });
     if (!rows.length) return { error: 'Không có dòng công việc nào dưới dòng tiêu đề.' };
     var numeric = rows.filter(function (r) { return /^\d+([.,]\d+)?$/.test(String(r.dur)); }).length;
     if (numeric < Math.max(1, rows.length / 2)) return { error: 'Cột thời gian phần lớn không phải là số.' };
-    var names = { id: 'Mã', name: 'Tên công việc', pred: 'Việc trước', dur: 'Thời gian', res: 'Nguồn lực' };
+    var names = { id: 'Mã', name: 'Tên công việc', pred: 'Việc trước', dur: 'Thời gian', res: 'Nguồn lực', hrs: 'Giờ/ngày mỗi nguồn lực' };
     var desc = Object.keys(names).filter(function (k) { return col[k] >= 0; }).map(function (k) { return names[k] + ' = cột ' + (col[k] + 1) + (header && lines[0][col[k]] ? ' “' + lines[0][col[k]] + '”' : ''); }).join('; ');
     if (col.id < 0 || /^stt$/i.test(hd[col.id] || '')) desc += '; mã lấy trong ngoặc ở cuối tên hoặc số hiệu ở đầu tên';
     return { rows: rows, desc: desc };
   }
   function applyRows(res, label) {
     pushUndo();
+    // số giờ/ngày trong file (nếu có): một số = áp cho mọi nguồn lực của công việc; hoặc theo từng vị trí "KS1: 5, KS2: 4"
+    state.allocH = {}; var nH = 0;
+    res.rows.forEach(function (r) {
+      var h = String(r.hrs || '').trim(), id = String(r.id || '').trim(); delete r.hrs;
+      if (!h || !id || /^[-–—_.]+$/.test(h)) return;
+      var types = PBNL.parseRes(r.res).map(function (x) { return x.type; }), m = {};
+      if (/^\d+([.,]\d+)?(\s*(giờ|h))?$/i.test(h)) types.forEach(function (ty) { m[ty] = h.replace(/\s*(giờ|h)$/i, ''); });
+      else h.split(/;|,(?!\d)/).forEach(function (tok) { var q = tok.trim().match(/^(.+?)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(giờ|h)?$/i); if (q && types.indexOf(q[1].trim()) >= 0) m[q[1].trim()] = q[2]; });
+      if (Object.keys(m).length) { state.allocH[id] = m; nH++; }
+    });
     state.rows = res.rows; state.sched = null;
     var t = String(label || '').replace(/\.(xlsx?|docx|csv|txt|tsv)\b.*$/i, '');
     if (label && label !== 'bảng vừa dán') state.title = t;
     renderAll(); rebuild(true);
-    $('msg').innerHTML += '<div class="note ok"><b>Đã nạp ' + res.rows.length + ' công việc từ ' + esc(label) + '.</b> Trang nhận: ' + esc(res.desc) + '. Hãy kiểm tra lại bảng và số người sẵn có ở Bước 2 (mặc định 1 người mỗi loại).</div>';
+    $('msg').innerHTML += '<div class="note ok"><b>Đã nạp ' + res.rows.length + ' công việc từ ' + esc(label) + '.</b> Trang nhận: ' + esc(res.desc) + '. ' + (nH ? 'Đã điền số giờ làm việc mỗi ngày của ' + nH + ' công việc vào bảng “Số người và số giờ làm việc mỗi ngày” ở Bước 2. ' : '') + 'Hãy kiểm tra lại bảng và số người sẵn có ở Bước 2 (mặc định 1 người mỗi loại).</div>';
   }
   function fileMsg(html, bad) { $('msg').innerHTML = html ? '<div class="note ' + (bad ? 'bad' : 'info') + '">' + html + '</div>' : ''; }
   // CSV / TXT: tự nhận dấu phân cách (; , hoặc tab), có ngoặc kép
@@ -570,11 +602,18 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
     a.href = URL.createObjectURL(new Blob(['﻿' + rows.map(function (r) { return r.map(q).join(';'); }).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1500);
   }
-  var HEAD = ['Mã', 'Tên công việc', 'Việc trước', 'Thời gian (ngày)', 'Nguồn lực'];
-  $('btnTemplate').onclick = function () { csvDownload('mau-du-lieu-phan-bo-nguon-luc.csv', [HEAD].concat(SAMPLE.rows)); };
+  var HEAD = ['Mã', 'Tên công việc', 'Việc trước', 'Thời gian (ngày)', 'Nguồn lực', 'Giờ/ngày mỗi nguồn lực'];
+  // ô giờ/ngày khi xuất: cùng một số cho mọi vị trí thì ghi một số, khác nhau thì "KS1: 5; KS2: 4"
+  function hrsCell(r) {
+    var id = String(r.id || '').trim(), ts = PBNL.parseRes(r.res).map(function (x) { return x.type; });
+    var hs = ts.map(function (t) { return fmt(hoursOf(id, t)); });
+    if (!hs.length) return '';
+    return hs.every(function (h) { return h === hs[0]; }) ? hs[0] : ts.map(function (t, i) { return t + ': ' + hs[i]; }).join('; ');
+  }
+  $('btnTemplate').onclick = function () { csvDownload('mau-du-lieu-phan-bo-nguon-luc.csv', [HEAD].concat(SAMPLE.rows.map(function (r) { return r.slice(0, 5).concat([fmt(stdH())]); }))); };
   $('btnExport').onclick = function () {
     csvDownload((state.title || 'du-lieu-phan-bo-nguon-luc').replace(/[\\/:*?"<>|]+/g, '-') + '.csv',
-      [HEAD].concat(state.rows.filter(function (r) { return r.id || r.name || r.dur; }).map(function (r) { return [r.id, r.name, r.pred, r.dur, r.res]; })));
+      [HEAD].concat(state.rows.filter(function (r) { return r.id || r.name || r.dur; }).map(function (r) { return [r.id, r.name, r.pred, r.dur, r.res, hrsCell(r)]; })));
   };
 
   $('btnSample').onclick = function () {

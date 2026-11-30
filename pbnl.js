@@ -4,6 +4,8 @@
   'use strict';
 
   // ---------- đọc dữ liệu ----------
+  // ô Việc trước ghi "—", "-", "không", "none"… = không có việc trước (công việc bắt đầu từ đầu dự án)
+  var NOPRED = /^([-–—_.\/x×]+|không|khong|không có|none|n\/a|na|start|bắt đầu)$/i;
   function splitList(s) { return String(s == null ? '' : s).split(/[,;]+/).map(function (x) { return x.trim(); }).filter(Boolean); }
   // "KS1, KS2" hoặc "KS1:2" / "2 KS1" / "KS1×2" (cần 2 người loại KS1)
   function parseRes(s) {
@@ -28,7 +30,7 @@
       if (byId[id]) { errors.push('Mã “' + id + '” bị trùng.'); return; }
       var dur = Number(String(r.dur || '').replace(',', '.'));
       if (!(dur >= 1) || Math.round(dur) !== dur) { errors.push('Công việc ' + id + ': thời gian phải là số nguyên ≥ 1 (ngày).'); dur = NaN; }
-      var t = { id: id, name: String(r.name || '').trim(), dur: dur, predRaw: splitList(r.pred), res: parseRes(r.res), row: i };
+      var t = { id: id, name: String(r.name || '').trim(), dur: dur, predRaw: splitList(r.pred).filter(function (p) { return !NOPRED.test(p); }), res: parseRes(r.res), row: i };
       if (!t.res.length) errors.push('Công việc ' + id + ': chưa ghi nguồn lực.');
       t.res.forEach(function (x) { if (types.indexOf(x.type) < 0) types.push(x.type); });
       byId[id] = t; tasks.push(t);
