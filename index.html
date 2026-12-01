@@ -1292,6 +1292,16 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
   }
   // dời thanh: giữ thứ tự các số giờ đã gõ, đặt lại từ ngày bắt đầu mới vào các ngày làm việc;
   // ngày nghỉ vẫn nghỉ, trừ ô vốn làm vào ngày nghỉ thì gặp ngày nghỉ mới được đặt vào
+  // dời cả công việc: mọi kỹ sư của công việc dời cùng số ngày (các kỹ sư không tách khỏi nhau)
+  function moveTask4(uid, delta) {
+    var p = U4by[uid].p, sib = U4.filter(function (x) { return x.p === p && start4(x.id); });
+    if (!sib.length) return false;
+    var mn = Math.min.apply(null, sib.map(function (x) { return start4(x.id); }));
+    if (mn + delta < 1) delta = 1 - mn;
+    if (!delta) return false;
+    sib.forEach(function (x) { move4(x.id, delta); });
+    return true;
+  }
   function move4(pid, delta) {
     var st = start4(pid); if (!st) return false;
     if (st + delta < 1) delta = 1 - st;
@@ -1333,12 +1343,26 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
         var f0 = U4.filter(function (x) { return x.p === p && x.first; })[0], F = info[f0.id];
         if (F.first && F.first !== I.first) issues.push({ k: 'sim', msg: un.label + ' bắt đầu ngày ' + I.first + ', khác ' + f0.label + ' (ngày ' + F.first + '): các kỹ sư của cùng một công việc phải bắt đầu cùng ngày (làm đồng thời).' });
       }
+    });
+    // trình tự theo cả công việc: công việc bắt đầu khi kỹ sư đầu tiên bắt đầu, xong khi kỹ sư cuối cùng xong;
+    // công việc sau chỉ bắt đầu khi công việc trước đã xong hẳn. Cùng một ngày được nếu việc trước xong trong ngày đó
+    // và số giờ việc trước đã dùng + số giờ việc sau làm trong ngày đó không quá số giờ tối đa/ngày (như cách dồn lịch trong lời giải).
+    var tStart = {}, sameDay = [];
+    U4.forEach(function (un) {
+      var I = info[un.id]; if (!I.first) return;
+      var S = tStart[un.p.pid] = tStart[un.p.pid] || { d: Infinity, tt: 0, p: un.p };
+      if (I.first < S.d) { S.d = I.first; S.tt = I.m[I.first] / un.frac; } else if (I.first === S.d) S.tt = Math.max(S.tt, I.m[I.first] / un.frac);
+    });
+    Object.keys(tStart).forEach(function (pid) {
+      var S = tStart[pid], p = S.p;
       P.byId[p.task].pred.forEach(function (q) {
-        var J = tEnd[q]; if (!J || !J.end || predSeen[p.pid + '>' + q]) return;
-        if (I.first < J.end || (I.first === J.end && J.tt + I.m[I.first] / un.frac > k.maxH + 1e-9)) {
-          badPred[p.task] = 1; predSeen[p.pid + '>' + q] = 1;
-          issues.push({ k: 'pred', msg: un.label + ' bắt đầu ngày ' + I.first + ' trong khi việc trước ' + q + ' kết thúc ngày ' + J.end + (I.first === J.end ? ' (cùng ngày được, nếu tổng số giờ hai việc trong ngày không quá ' + fmt(k.maxH) + ')' : '') + '.' });
-        }
+        var J = tEnd[q]; if (!J || !J.end) return;
+        if (S.d < J.end || (S.d === J.end && J.tt + S.tt > k.maxH + 1e-9)) {
+          badPred[p.task] = 1;
+          issues.push({ k: 'pred', msg: 'Công việc ' + p.label + ' bắt đầu ngày ' + S.d + ' trong khi công việc trước ' + q + ' kết thúc ngày ' + J.end +
+            (S.d === J.end ? ' (ngày ' + J.end + ' việc ' + q + ' đã làm ' + fmt(rr(J.tt)) + ' giờ, việc ' + p.label + ' làm ' + fmt(rr(S.tt)) + ' giờ, tổng quá ' + fmt(k.maxH) + ' giờ)' : '') +
+            '. Công việc sau chỉ bắt đầu khi mọi kỹ sư của công việc trước đã xong.' });
+        } else if (S.d === J.end) sameDay.push(p.label + ' bắt đầu trong ngày ' + S.d + ', ngay sau khi ' + q + ' xong: ' + q + ' làm ' + fmt(rr(J.tt)) + ' giờ đầu ngày, ' + p.label + ' làm tiếp ' + fmt(rr(S.tt)) + ' giờ (tổng ' + fmt(rr(J.tt + S.tt)) + ' ≤ ' + fmt(k.maxH) + ' giờ).');
       });
     });
     // giao việc cho từng người: mỗi dòng (một kỹ sư của một công việc) do trọn một người làm; chọn người còn đủ giờ (tối đa k.maxH/ngày)
@@ -1383,7 +1407,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
     var workDays = 0, restWork = 0;
     for (var d = 1; d <= last; d++) if (U4.some(function (un) { return info[un.id].m[d] > 1e-9; })) { workDays++; if (isRest(d)) restWork++; }
     var complete = U4.every(function (un) { return info[un.id].first; });
-    return { info: info, persons: persons, over: over, ovCell: ovCell, issues: issues, last: last, workDays: workDays, restWork: restWork, badPred: badPred, valid: complete && !issues.length, keys: keys, cap: cap };
+    return { info: info, persons: persons, over: over, ovCell: ovCell, issues: issues, last: last, workDays: workDays, restWork: restWork, badPred: badPred, sameDay: sameDay, valid: complete && !issues.length, keys: keys, cap: cap };
   }
 
   // xếp lại cả lịch: mọi ô h giờ, làm dpw ngày/tuần; xếp lần lượt theo thứ tự bắt đầu hiện có, sớm nhất mà không quá tải
@@ -1429,6 +1453,9 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
   // các kỹ sư của một công việc làm cùng các ngày) → trả về lịch theo ngày làm việc của từng công việc
   function board8() {
     if (!E4 || !E4.valid) return null;
+    var sh = k4().sh;
+    // mỗi người làm không quá số giờ thông thường mỗi ngày (chưa làm thêm)
+    if (E4.persons.some(function (x) { return Object.keys(x.load).some(function (d) { return x.load[d] > sh + 1e-9; }); })) return null;
     var sched = {}, ok = true;
     U4.forEach(function (un) {
       var m = state.s4[un.id], w = s4Days(m).map(function (d) { if (isRest(d) || Math.abs(m[d] - hrsDay(un)) > 1e-9) ok = false; return cal2wd(d); });
@@ -1476,8 +1503,10 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
     var E = E4, dl = deadline();
     var h = '<div class="note ' + (E.valid ? (E.workDays <= dl ? 'ok' : '') : 'bad') + '"><b>Lịch trên biểu đồ: ' + E.workDays + ' ngày làm việc, kết thúc ngày lịch thứ ' + E.last + ' – ' + (E.valid ? 'hợp lệ' : 'chưa hợp lệ') + '.</b>';
     if (E.valid) h += ' ' + (E.workDays <= dl ? 'Kịp hạn ' + dl + ' ngày làm việc.' : 'Chậm ' + (E.workDays - dl) + ' ngày làm việc so với hạn ' + dl + ' ngày.');
-    else h += '<ul>' + E.issues.map(function (x) { return '<li>' + esc(x.msg) + '</li>'; }).join('') + '</ul>Sửa số giờ trong các ô hoặc dời các thanh công việc (ô gạch vàng ở đáy là ngày có người quá tải) cho đến khi lịch hợp lệ.';
-    return h + '</div>';
+    else h += '<ul>' + E.issues.map(function (x) { return '<li>' + esc(x.msg) + '</li>'; }).join('') + '</ul>Sửa số giờ trong các ô hoặc dời các thanh công việc (ô gạch vàng ở đáy là ngày có người quá tải) cho đến khi lịch hợp lệ. Dời một dòng thì mọi kỹ sư của công việc đó dời theo.';
+    h += '</div>';
+    if (E.sameDay && E.sameDay.length) h += '<div class="note info"><b>Công việc sau bắt đầu ngay trong ngày công việc trước kết thúc</b> (được, vì ngày đó còn đủ giờ):<ul>' + E.sameDay.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
+    return h;
   }
   function board4() {
     var E = E4, k = k4(), dl = deadline(), dlc = wd2cal(dl), base = wd2cal(C.T);
@@ -1490,8 +1519,10 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
     g += '</tr></thead><tbody>';
     U4.forEach(function (un) {
       var p = un.p, id = un.id, I = E.info[id], crit = C.r[p.task].slack === 0, bad = E.badPred[p.task];
+      // nút dời chỉ ở dòng kỹ sư đầu tiên của công việc (dời là dời cả công việc); ô ngày bắt đầu là ngày công việc bắt đầu
+      var tS = 0; if (un.first) U4.forEach(function (x) { var f = x.p === p && E.info[x.id].first; if (f && (!tS || f < tS)) tS = f; });
       g += '<tr class="' + (un.first ? 'tfirst' : '') + '"><td class="lab"><b>' + esc(un.label) + '</b> <small>· ' + fmt(hrsDay(un)) + ' giờ/ngày · cần ' + fmt(need4(un)) + ' giờ</small>' +
-        '<span class="ctl noprint"><button class="sm" data-mv4="-1" data-p="' + esc(id) + '" title="Lùi 1 ngày về trước">◀</button><input data-st4="' + esc(id) + '" inputmode="numeric" value="' + (I.first || '') + '" aria-label="Ngày bắt đầu ' + esc(un.label) + '"><button class="sm" data-mv4="1" data-p="' + esc(id) + '" title="Dời 1 ngày về sau">▶</button></span></td>';
+        (un.first ? '<span class="ctl noprint"><button class="sm" data-mv4="-1" data-p="' + esc(id) + '" title="Lùi cả công việc 1 ngày về trước">◀</button><input data-st4="' + esc(id) + '" inputmode="numeric" value="' + (tS || '') + '" aria-label="Ngày bắt đầu công việc ' + esc(p.label) + '"><button class="sm" data-mv4="1" data-p="' + esc(id) + '" title="Dời cả công việc 1 ngày về sau">▶</button></span>' : '') + '</td>';
       for (var d2 = 1; d2 <= H; d2++) {
         var x = I.m[d2], cls = 'c', txt = '', tip = '';
         if (x > 1e-9) {
@@ -1554,8 +1585,8 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
     if (h < k.sh || h > k.maxH + 1e-9 || dpw < k.sd || dpw > k.maxD) { $('s4Status').innerHTML = '<div class="note bad"><b>Chọn lại mức làm thêm:</b> số giờ mỗi ngày từ ' + fmt(k.sh) + ' đến ' + fmt(k.maxH) + ', số ngày mỗi tuần từ ' + k.sd + ' đến ' + k.maxD + ' (theo quy định chung).</div>'; return; }
     pushUndo(); var F = fill4(h, dpw); state.s4 = F.s; recompute();
     $('s4Status').insertAdjacentHTML('afterbegin', '<div class="note info">' + (F.how === 'compress'
-      ? '<b>Đã dồn lịch ' + F.T + ' ngày (8 giờ/ngày) vào các ngày làm ' + fmt(h) + ' giờ, ' + dpw + ' ngày/tuần</b> – giờ thứ t của lịch cũ được làm vào ngày làm việc thứ ⌊t ÷ ' + fmt(h) + '⌋ + 1, như cách làm trong lời giải.'
-      : '<b>Lịch trên biểu đồ chưa phải lịch 8 giờ/ngày hợp lệ nên trang tự xếp lại</b> với ' + fmt(h) + ' giờ/ngày, ' + dpw + ' ngày/tuần (lịch tốt nhất tìm được, chưa chắc là ngắn nhất). Muốn làm như lời giải: trước hết xếp lịch 8 giờ/ngày cho hết quá tải, rồi mới bấm nút này.') + ' Bấm “↶ Hoàn tác” để quay lại.</div>');
+      ? '<b>Đã dồn lịch ' + F.T + ' ngày (giờ làm việc thông thường) vào các ngày làm ' + fmt(h) + ' giờ, ' + dpw + ' ngày/tuần</b> – giờ thứ t của lịch cũ được làm vào ngày làm việc thứ ⌊t ÷ ' + fmt(h) + '⌋ + 1, như cách làm trong lời giải.'
+      : '<b>Lịch trên biểu đồ chưa phải lịch giờ thông thường hợp lệ (mỗi kỹ sư làm đúng số giờ/ngày ở Bước 2, không quá tải, không làm ngày nghỉ) nên trang tự xếp lại</b> với ' + fmt(h) + ' giờ/ngày, ' + dpw + ' ngày/tuần (lịch tốt nhất tìm được, chưa chắc là ngắn nhất). Muốn làm như lời giải: trước hết xếp lịch giờ thông thường cho hết quá tải, rồi mới bấm nút này.') + ' Bấm “↶ Hoàn tác” để quay lại.</div>');
   };
   // sửa số giờ một ô
   function edit4(td) {
@@ -1596,7 +1627,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
     var d = +td.dataset.d; if (d === drag4.d0 && !drag4.moved) return;
     if (!drag4.inBar || !drag4.st) return;
     var target = drag4.st + d - drag4.d0, cur = start4(drag4.pid);
-    if (target !== cur && target >= 1) { if (!drag4.moved) { pushUndo(); drag4.moved = true; } move4(drag4.pid, target - cur); recompute(); }
+    if (target !== cur && target >= 1) { if (!drag4.moved) { pushUndo(); drag4.moved = true; } moveTask4(drag4.pid, target - cur); recompute(); }
   });
   document.addEventListener('pointerup', function () {
     if (!drag4) return; var g = drag4; drag4 = null;
@@ -1610,12 +1641,13 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
   });
   $('g4wrap').addEventListener('click', function (e) {
     var b = e.target.closest('[data-mv4]'); if (!b) return;
-    pushUndo(); if (move4(b.dataset.p, Number(b.dataset.mv4))) recompute(); else undo.pop(), setUndoBtns();
+    pushUndo(); if (moveTask4(b.dataset.p, Number(b.dataset.mv4))) recompute(); else undo.pop(), setUndoBtns();
   });
   $('g4wrap').addEventListener('change', function (e) {
     var t = e.target; if (!t.dataset.st4) return;
-    var v = Math.round(num(t.value, 0)), pid = t.dataset.st4, st = start4(pid);
-    if (v >= 1 && st && v !== st) { pushUndo(); move4(pid, v - st); }
+    var v = Math.round(num(t.value, 0)), pid = t.dataset.st4, st = 0;
+    U4.forEach(function (x) { var f = x.p === U4by[pid].p && start4(x.id); if (f && (!st || f < st)) st = f; });
+    if (v >= 1 && st && v !== st) { pushUndo(); moveTask4(pid, v - st); }
     recompute();
   });
 
