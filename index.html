@@ -145,6 +145,13 @@ table.g td.on.otx{box-shadow:inset 0 3px 0 #ff9800}
 table.g td.on.otx.ov{box-shadow:inset 0 3px 0 #ff9800,inset 0 -4px 0 #ffcf33}
 table.g td.on.hox{outline:2px solid #8e5bd6;outline-offset:-2px}
 table.g td.c.gap{background:repeating-linear-gradient(45deg,var(--zero-cell) 0 3px,transparent 3px 6px)}
+table.g thead tr + tr th{top:27px}
+table.g tr.tfirst td{border-top:2px solid var(--muted)}
+table.g tr.tsub td.lab{padding-left:18px}
+table.g tr.tsub td.c.on{font-weight:600}
+table.g td.rest{background:var(--ho-head);cursor:default}
+table.g td.rest.gap{background:repeating-linear-gradient(45deg,rgba(110,120,150,.45) 0 2px,var(--ho-head) 2px 6px)}
+table.g th.hoh small{font-weight:400;font-size:.6rem;letter-spacing:-.02em}
 table.g4 td.c input.e4{width:32px;height:22px;padding:0;text-align:center;font-size:.8rem;border:1px solid var(--line)}
 ul.tight{margin:4px 0 8px;padding-left:20px} ul.tight li{margin:2px 0}
 span.lg.lgotx{background:var(--bar);color:var(--on-bar);box-shadow:inset 0 3px 0 #ff9800} span.lg.lghox{background:var(--bar);color:var(--on-bar);outline:2px solid #8e5bd6;outline-offset:-2px}
@@ -1004,34 +1011,63 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
   var BOARDS = { gwrap: 'sched', g5wrap: 'sched5' }; // Bước 4 có biểu đồ riêng theo ngày lịch (board4)
   function boardA(wrap) { return wrap === 'gwrap' ? A : wrap === 'g4wrap' ? A4 : A5; }
   function renderGantt() { ganttBoard('gwrap'); }
+  // biểu đồ theo tuần đủ 7 ngày: lịch vẫn tính theo ngày làm việc; cột ngày nghỉ (sau số ngày làm việc/tuần) tô tím, không xếp việc
+  // cols: [{c: ngày lịch, w: ngày làm việc thứ (0 = ngày nghỉ)}] phủ đủ H ngày làm việc, tròn tuần
+  function calCols(H) {
+    var Hc = Math.ceil(wd2cal(Math.max(1, H)) / 7) * 7, cols = [];
+    for (var c = 1; c <= Hc; c++) cols.push({ c: c, w: isRest(c) ? 0 : cal2wd(c) });
+    return cols;
+  }
+  function wkC(c) { return c > 1 && (c - 1) % 7 === 0 ? ' wk' : ''; }
+  // dòng "Tuần" + dòng số ngày làm việc (ngày nghỉ ghi "nghỉ")
+  function calHead(cols, lab2, extra) {
+    var h = '<thead><tr><th class="lab">Tuần</th>';
+    for (var w = 0; w * 7 < cols.length; w++) h += '<th colspan="7"' + (w ? ' class="wk"' : '') + '>Tuần ' + (w + 1) + '</th>';
+    h += (extra || '') + '</tr><tr><th class="lab">' + lab2 + '</th>';
+    cols.forEach(function (o) { h += o.w ? '<th class="' + wkC(o.c).trim() + '">' + o.w + '</th>' : '<th class="hoh' + wkC(o.c) + '" title="Ngày nghỉ (ngày thứ ' + ((o.c - 1) % 7 + 1) + ' trong tuần)"><small>nghỉ</small></th>'; });
+    return h + '</tr></thead>';
+  }
+  // ô ngày nghỉ của dòng công việc: gạch chéo nếu nằm giữa thanh việc (việc đang làm dở qua ngày nghỉ)
+  function restCell(o, set) { var wb = (Math.floor((o.c - 1) / 7) + 1) * k4().sd; return '<td class="c rest' + (set && set[wb] && set[wb + 1] ? ' gap' : '') + wkC(o.c) + '"></td>'; }
   function ganttBoard(wrap) {
     var An = boardA(wrap);
     if (!An || !parts.length) { $(wrap).innerHTML = '<p class="muted" style="padding:10px">Nhập dữ liệu hợp lệ ở Bước 1 để xếp lịch.</p>'; return; }
-    var dl = deadline(), H = Math.max(dl, An.finish, C.T) + 6, wk = Math.round(state.cond.stdD) || 5;
-    var h = '<table class="g"><thead><tr><th class="lab"><span class="lh">Công việc<br><small>(nguồn lực, giờ/ngày) · số ngày</small></span><span class="ctlh noprint">' + (state.split ? 'Số ngày đã xếp /<br>số ngày cần' : 'Ngày bắt đầu<br>(ngày làm việc thứ)') + '</span></th>';
-    for (var d = 1; d <= H; d++) h += '<th' + (d > 1 && (d - 1) % wk === 0 ? ' class="wk"' : '') + '>' + d + '</th>';
-    h += '</tr></thead><tbody>';
+    var dl = deadline(), cols = calCols(Math.max(dl, An.finish, C.T) + 6);
+    // Bước 5: mỗi kỹ sư của mỗi công việc một dòng, ghi số giờ kỹ sư đó làm mỗi ngày và số giờ cần; kéo dòng nào cũng dời cả công việc
+    var byEng = wrap === 'g5wrap', SH0 = stdH();
+    var h = '<table class="g">' + calHead(cols, '<span class="lh">' + (byEng ? 'Công việc – kỹ sư<br><small>giờ/ngày · số ngày · số giờ cần</small>' : 'Công việc<br><small>(nguồn lực, giờ/ngày) · số ngày</small>') + '</span><span class="ctlh noprint">' + (state.split ? 'Số ngày đã xếp /<br>số ngày cần' : 'Ngày bắt đầu<br>(ngày làm việc thứ)') + '</span>') + '<tbody>';
     parts.forEach(function (p) {
       var info = An.part[p.pid], crit = C.r[p.task].slack === 0, bad = An.badPred[p.task];
       var resTxt = ' <small>(' + esc(p.use.map(function (x) { return (state.non ? '' : x.type + (x.qty > 1 ? ':' + x.qty : '')) + (x.frac < 1 ? (state.non ? '' : ' ') + hTxt(x.frac) : ''); }).filter(Boolean).join(', ')) + ')</small>'; if (resTxt === ' <small>()</small>') resTxt = '';
       var ctl = state.split
         ? '<span class="cnt' + (info.days.length !== p.dur ? ' bad' : '') + '">' + info.days.length + '/' + p.dur + ' ngày</span>'
         : '<button class="sm" data-mv="-1" data-p="' + esc(p.pid) + '" title="Lùi 1 ngày về trước">◀</button><input data-st="' + esc(p.pid) + '" inputmode="numeric" value="' + (info.start || '') + '" aria-label="Ngày bắt đầu ' + esc(p.label) + '"><button class="sm" data-mv="1" data-p="' + esc(p.pid) + '" title="Dời 1 ngày về sau">▶</button>';
-      h += '<tr><td class="lab"><b>' + esc(p.label) + '</b>' + resTxt + ' <small>· ' + p.dur + 'n</small><span class="ctl noprint">' + ctl + '</span></td>';
       var set = {}; info.days.forEach(function (x) { set[x] = 1; });
-      for (var d = 1; d <= H; d++) {
-        var cls = 'c';
-        if (set[d]) {
-          cls += ' on' + (crit ? ' crit' : '') + (bad ? ' badp' : '');
-          var ov = An.pers.ovCell[p.pid + '|' + d] || p.use.some(function (u) { var k = state.pool ? '*' : u.type; return An.load[k] && An.load[k][d] > An.cap[k] + 1e-9; });
-          if (ov) cls += ' ov';
-        }
-        if (d === dl) cls += ' dl';
-        if (d > 1 && (d - 1) % wk === 0) cls += ' wk';
-        var txt = set[d] && !set[d - 1] ? esc(p.task) : '';
-        h += '<td class="' + cls + '" data-p="' + esc(p.pid) + '" data-d="' + d + '">' + txt + '</td>';
-      }
-      h += '</tr>';
+      // các dòng: Bước 3 một dòng cho cả công việc; Bước 5 một dòng cho mỗi kỹ sư
+      var lines = [];
+      if (byEng) p.use.forEach(function (u) { for (var q = 1; q <= u.qty; q++) lines.push({ type: u.type, f: u.frac == null ? 1 : u.frac, lab: state.non ? p.label : p.label + ' – ' + u.type + (u.qty > 1 ? ' #' + q : '') }); });
+      if (!lines.length) lines.push(null);
+      lines.forEach(function (ln, li) {
+        var hd = ln ? fmt(SH0 * ln.f) : '';
+        h += '<tr class="' + (byEng && li === 0 ? 'tfirst' : '') + '"><td class="lab">' + (ln
+          ? '<b>' + esc(ln.lab) + '</b> <small>· ' + hd + ' giờ/ngày · ' + p.dur + ' ngày · cần ' + fmt(SH0 * ln.f * p.dur) + ' giờ</small>'
+          : '<b>' + esc(p.label) + '</b>' + resTxt + ' <small>· ' + p.dur + 'n</small>') + (li === 0 ? '<span class="ctl noprint">' + ctl + '</span>' : '') + '</td>';
+        cols.forEach(function (o) {
+          if (!o.w) { h += restCell(o, set); return; }
+          var d = o.w, cls = 'c';
+          if (set[d]) {
+            cls += ' on' + (crit ? ' crit' : '') + (bad ? ' badp' : '');
+            var ov = ln ? (state.pool ? An.load['*'] && An.load['*'][d] > An.cap['*'] + 1e-9 : An.load[ln.type] && An.load[ln.type][d] > An.cap[ln.type] + 1e-9) || An.pers.ovCell[p.pid + '|' + d]
+              : An.pers.ovCell[p.pid + '|' + d] || p.use.some(function (u) { var k = state.pool ? '*' : u.type; return An.load[k] && An.load[k][d] > An.cap[k] + 1e-9; });
+            if (ov) cls += ' ov';
+          }
+          if (d === dl) cls += ' dl';
+          cls += wkC(o.c);
+          var txt = !set[d] ? '' : ln ? hd : !set[d - 1] ? esc(p.task) : '';
+          h += '<td class="' + cls + '" data-p="' + esc(p.pid) + '" data-d="' + d + '"' + (ln && set[d] ? ' title="' + esc(ln.lab) + ', ngày làm việc ' + d + ': ' + hd + ' giờ"' : '') + '>' + txt + '</td>';
+        });
+        h += '</tr>';
+      });
     });
     // có công việc làm ít hơn cả ngày → tính và hiện theo giờ (số người lẻ như 0,63 khó đọc); mọi việc làm cả ngày → hiện theo số người
     var anyPart = anyPartial();
@@ -1044,41 +1080,43 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
         info.days.forEach(function (d) { (dayTasks[k][d] = dayTasks[k][d] || []).push(p.task + (state.pool ? ' (' + u.type + ')' : '') + ' ' + fmt(u.qty * f * SH, 2) + ' giờ' + (u.qty > 1 ? ' (' + u.qty + ' người)' : '')); });
       });
     });
-    h += '<tr class="sep"><td class="lab">' + (anyPart ? 'Số giờ cần / sẵn có mỗi ngày (giờ)' : 'Số người cần / sẵn có') + '</td><td colspan="' + H + '"></td></tr>';
+    h += '<tr class="sep"><td class="lab">' + (anyPart ? 'Số giờ cần / sẵn có mỗi ngày (giờ)' : 'Số người cần / sẵn có') + '</td><td colspan="' + cols.length + '"></td></tr>';
     An.keys.forEach(function (k) {
       var nm = k === '*' ? 'Tổng số người' : esc(k);
       h += '<tr><td class="lab"><b>' + nm + '</b> <small>(sẵn có ' + An.cap[k] + ' người' + (anyPart ? ' = ' + fmt(An.cap[k] * SH) + ' giờ' : '') + ')</small></td>';
-      for (var d = 1; d <= H; d++) {
-        var v = d <= An.finish ? An.load[k][d] : null, cls = 'ld', isOver = v != null && An.over[k].indexOf(d) >= 0, lst = dayTasks[k][d] || [];
+      cols.forEach(function (o) {
+        if (!o.w) { h += '<td class="ld rest' + wkC(o.c) + '"></td>'; return; }
+        var d = o.w, v = d <= An.finish ? An.load[k][d] : null, cls = 'ld', isOver = v != null && An.over[k].indexOf(d) >= 0, lst = dayTasks[k][d] || [];
         if (v != null) cls += isOver ? ' over' : v === 0 ? ' zero' : ' ok';
         if (d === dl) cls += ' dl';
-        if (d > 1 && (d - 1) % wk === 0) cls += ' wk';
+        cls += wkC(o.c);
         if (isOver && (!ex || d < ex.d) && v > An.cap[k] + 1e-9) ex = { d: d, k: nm, lst: lst, need: v, cap: An.cap[k] };
-        h += '<td class="' + cls + '"' + (lst.length ? ' title="Ngày ' + d + ': ' + esc(lst.join(' + ')) + '"' : '') + '>' + (v == null ? '' : anyPart ? fmt(v * SH, 1) : fmt(v, 2)) + '</td>';
-      }
+        h += '<td class="' + cls + '"' + (lst.length ? ' title="Ngày làm việc ' + d + ': ' + esc(lst.join(' + ')) + '"' : '') + '>' + (v == null ? '' : anyPart ? fmt(v * SH, 1) : fmt(v, 2)) + '</td>';
+      });
       h += '</tr>';
     });
     // từng người: chỉ cần khi vị trí có từ 2 người trở lên và có việc làm ít hơn cả ngày (vị trí 1 người thì trùng với dòng trên)
     var shown = An.pers.persons.filter(function (x) { return anyPart && (x.type === '*' || An.cap[x.type] > 1); });
     if (shown.length) {
-      h += '<tr class="sep"><td class="lab">Số giờ làm của từng người mỗi ngày</td><td colspan="' + H + '"></td></tr>';
+      h += '<tr class="sep"><td class="lab">Số giờ làm của từng người mỗi ngày</td><td colspan="' + cols.length + '"></td></tr>';
       shown.forEach(function (x) {
         h += '<tr class="pr"><td class="lab">' + esc(x.label) + ' <small>(tối đa ' + fmt(SH) + ' giờ)</small></td>';
-        for (var d = 1; d <= H; d++) {
-          var v = d <= An.finish ? x.load[d] : null, cls = 'ld', tip = '';
+        cols.forEach(function (o) {
+          if (!o.w) { h += '<td class="ld rest' + wkC(o.c) + '"></td>'; return; }
+          var d = o.w, v = d <= An.finish ? x.load[d] : null, cls = 'ld', tip = '';
           if (v != null) {
             cls += v > 1 + 1e-9 || x.segs.some(function (s) { return s.forced && s.a <= d && d <= s.b; }) ? ' over' : v === 0 ? ' zero' : ' ok';
             tip = x.segs.filter(function (s) { return s.a <= d && d <= s.b; }).map(function (s) { return s.task + (state.pool ? ' (' + s.type + ')' : '') + ' ' + hTxt(s.f); }).join(' + ');
           }
           if (d === dl) cls += ' dl';
-          if (d > 1 && (d - 1) % wk === 0) cls += ' wk';
-          h += '<td class="' + cls + '"' + (tip ? ' title="Ngày ' + d + ': ' + esc(tip) + '"' : '') + '>' + (v == null ? '' : fmt(v * SH, 1)) + '</td>';
-        }
+          cls += wkC(o.c);
+          h += '<td class="' + cls + '"' + (tip ? ' title="Ngày làm việc ' + d + ': ' + esc(tip) + '"' : '') + '>' + (v == null ? '' : fmt(v * SH, 1)) + '</td>';
+        });
         h += '</tr>';
       });
     }
     h += '</tbody></table>';
-    if (ex) h += '<p class="exnote">Ví dụ ngày ' + ex.d + ', ' + ex.k + ': ' + esc(ex.lst.join(' + ')) + ' = ' + (anyPart ? fmt(ex.need * SH, 1) + ' giờ, trong khi ' + ex.cap + ' người chỉ làm được ' + fmt(ex.cap * SH) + ' giờ' : fmt(ex.need, 2) + ' người, trong khi chỉ có ' + ex.cap + ' người') + ' → quá tải; cần dời việc hoặc thêm người. Rê chuột vào ô để xem ngày đó có những việc nào.</p>';
+    if (ex) h += '<p class="exnote">Mỗi tuần đủ 7 ngày; cột tô tím ghi “nghỉ” là ngày nghỉ, không xếp việc (thanh việc kéo dài qua ngày nghỉ hiện ô gạch chéo); số ở dòng tiêu đề là ngày làm việc thứ. Ví dụ ngày làm việc ' + ex.d + ', ' + ex.k + ': ' + esc(ex.lst.join(' + ')) + ' = ' + (anyPart ? fmt(ex.need * SH, 1) + ' giờ, trong khi ' + ex.cap + ' người chỉ làm được ' + fmt(ex.cap * SH) + ' giờ' : fmt(ex.need, 2) + ' người, trong khi chỉ có ' + ex.cap + ' người') + ' → quá tải; cần dời việc hoặc thêm người. Rê chuột vào ô để xem ngày đó có những việc nào.</p>';
     var sl = $(wrap).scrollLeft, stp = $(wrap).scrollTop;
     $(wrap).innerHTML = h; $(wrap).scrollLeft = sl; $(wrap).scrollTop = stp;
   }
@@ -1180,9 +1218,28 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
     return h + '</div>';
   }
   // ---------- Bước 4: biểu đồ theo ngày lịch, gõ số giờ vào từng ô ----------
-  // state.s4 = { pid: { ngàyLịch: số giờ công việc được làm trong ngày } }; ô 0 = nghỉ trong thời gian thực hiện
-  // Công việc cần đủ số giờ = số ngày × số giờ làm việc thông thường; người làm công việc làm (số giờ ô × tỉ lệ ở Bước 2).
-  var E4 = null, drag4 = null;
+  // Mỗi kỹ sư của mỗi công việc một dòng (U4): state.s4 = { uid: { ngàyLịch: số giờ kỹ sư đó làm việc này trong ngày } }.
+  // Mỗi kỹ sư cần đủ số giờ = số ngày × số giờ/ngày của vị trí đó ở Bước 2; ô 0 = nghỉ trong thời gian thực hiện.
+  var E4 = null, drag4 = null, U4 = [], U4by = {};
+  function units4() {
+    U4 = []; U4by = {};
+    parts.forEach(function (p) {
+      var list = [];
+      p.use.forEach(function (u) {
+        for (var q = 1; q <= u.qty; q++) list.push({ id: p.pid + '#' + u.type + '#' + q, p: p, type: u.type, frac: u.frac == null ? 1 : u.frac,
+          label: state.non ? p.label : p.label + ' – ' + u.type + (u.qty > 1 ? ' #' + q : '') });
+      });
+      if (!list.length) list.push({ id: p.pid + '#-#1', p: p, type: null, frac: 1, label: p.label });
+      list.forEach(function (un, i) { un.first = i === 0; un.last = i === list.length - 1; U4.push(un); U4by[un.id] = un; });
+    });
+  }
+  function hrsDay(un) { return rr(k4().sh * un.frac); }
+  // lịch theo công việc (giờ công việc mỗi ngày) → ô giờ của từng kỹ sư (× tỉ lệ giờ/ngày của vị trí)
+  function toUnits(sp) {
+    var s = {};
+    U4.forEach(function (un) { var m = {}, src = sp[un.p.pid] || {}; Object.keys(src).forEach(function (d) { if (src[d] > 1e-9) m[d] = rr(src[d] * un.frac); }); s[un.id] = m; });
+    return s;
+  }
   function k4() {
     var cd = state.cond, sd = Math.min(7, Math.max(1, Math.round(cd.stdD) || 5));
     return { sh: cd.stdH, sd: sd, maxH: cd.stdH + cd.addH, maxD: Math.min(7, sd + Math.max(0, Math.round(cd.addD))), otP: 100 + cd.addOt, hoP: 100 + cd.addHo };
@@ -1190,14 +1247,15 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
   function rr(x) { return Math.round(x * 1e6) / 1e6; }
   function isRest(d) { return (d - 1) % 7 >= k4().sd; }
   function wd2cal(w) { var sd = k4().sd; return w + Math.floor((w - 1) / sd) * (7 - sd); }
-  function need4(p) { return p.dur * k4().sh; }
+  function need4(un) { return rr(un.p.dur * hrsDay(un)); }
+  function needP(p) { return p.dur * k4().sh; }
   function s4Days(m) { return Object.keys(m || {}).map(Number).filter(function (d) { return m[d] > 1e-9; }).sort(function (a, b) { return a - b; }); }
-  function s4Ok() { var s = state.s4; return !!s && parts.every(function (p) { return s[p.pid]; }) && Object.keys(s).length === parts.length; }
+  function s4Ok() { var s = state.s4; return !!s && U4.every(function (un) { return s[un.id]; }) && Object.keys(s).length === U4.length; }
   // lịch theo ngày làm việc (mỗi ngày 8 giờ) → ô giờ theo ngày lịch
   function s4FromWork(sched) {
     var s = {}, sh = k4().sh;
     parts.forEach(function (p) { var m = {}; ((sched && sched[p.pid]) || []).forEach(function (w) { m[wd2cal(w)] = sh; }); s[p.pid] = m; });
-    return s;
+    return toUnits(s);
   }
   // dồn lịch 8 giờ/ngày vào các ngày làm h giờ, dpw ngày/tuần (giờ thứ t của lịch gốc → ngày làm việc thứ ⌊t/h⌋+1)
   function s4Compress(sched, h, dpw) {
@@ -1213,18 +1271,18 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
       });
       s[p.pid] = m;
     });
-    return s;
+    return toUnits(s);
   }
-  function start4(pid) { return s4Days(state.s4[pid])[0] || 0; }
-  // giữ các ô đến ngày from; các ngày sau giữ số giờ đã gõ, ô mới ghi 8 giờ (ngày làm việc) hoặc 0 (ngày nghỉ) cho đến khi đủ giờ
+  function start4(uid) { return s4Days(state.s4[uid])[0] || 0; }
+  // giữ các ô đến ngày from; các ngày sau giữ số giờ đã gõ, ô mới ghi số giờ/ngày của vị trí (ngày làm việc) hoặc 0 (ngày nghỉ) cho đến khi đủ giờ
   function relay4(pid, from) {
-    var p = partOf(pid), k = k4(), m = state.s4[pid] || {}, R = need4(p), out = {}, sum = 0;
+    var un = U4by[pid], m = state.s4[pid] || {}, R = need4(un), dh = hrsDay(un), out = {}, sum = 0;
     Object.keys(m).map(Number).sort(function (a, b) { return a - b; }).forEach(function (d) {
       if (d > from || sum >= R - 1e-9) return;
       var x = Math.max(0, Math.min(m[d], R - sum)); out[d] = rr(x); sum += x;
     });
     for (var d = from + 1, g = 0; sum < R - 1e-9 && g < 3000; d++, g++) {
-      var x = m[d] != null ? m[d] : (isRest(d) ? 0 : k.sh);
+      var x = m[d] != null ? m[d] : (isRest(d) ? 0 : dh);
       if (x > 0) { x = Math.min(x, R - sum); sum += x; } else x = 0;
       out[d] = rr(x);
     }
@@ -1250,41 +1308,45 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
   function eval4(s) {
     var k = k4(), keys = state.pool ? ['*'] : P.types.slice(), cap = {};
     keys.forEach(function (t) { cap[t] = Math.max(0, Math.round(num(state.pool ? state.poolN : state.cap[t], 0))); });
-    var info = {}, issues = [], last = 0, byTask = {}, badPred = {};
-    parts.forEach(function (p) {
-      var m = s[p.pid] || {}, ds = s4Days(m), sum = 0; ds.forEach(function (d) { sum += m[d]; });
-      info[p.pid] = { m: m, days: ds, first: ds[0] || 0, end: ds[ds.length - 1] || 0, sum: rr(sum) };
-      if (info[p.pid].end > last) last = info[p.pid].end;
-      (byTask[p.task] = byTask[p.task] || []).push(p);
+    var info = {}, issues = [], last = 0, badPred = {}, tEnd = {};
+    U4.forEach(function (un) {
+      var m = s[un.id] || {}, ds = s4Days(m), sum = 0; ds.forEach(function (d) { sum += m[d]; });
+      var I = info[un.id] = { m: m, days: ds, first: ds[0] || 0, end: ds[ds.length - 1] || 0, sum: rr(sum) };
+      if (I.end > last) last = I.end;
+      // công việc xong khi kỹ sư cuối cùng xong; tt = số giờ (quy theo công việc) đã dùng trong ngày kết thúc
+      var T = tEnd[un.p.task] = tEnd[un.p.task] || { end: 0, tt: 0, lab: un.p.task };
+      if (I.end > T.end) { T.end = I.end; T.tt = I.m[I.end] / un.frac; } else if (I.end && I.end === T.end) T.tt = Math.max(T.tt, I.m[I.end] / un.frac);
     });
-    parts.forEach(function (p) {
-      var I = info[p.pid], R = need4(p);
-      if (Math.abs(I.sum - R) > 1e-6) issues.push({ k: 'hrs', msg: p.label + ': mới xếp ' + fmt(I.sum) + '/' + fmt(R) + ' giờ.' });
+    var predSeen = {};
+    U4.forEach(function (un) {
+      var I = info[un.id], R = need4(un), p = un.p;
+      if (Math.abs(I.sum - R) > 1e-6) issues.push({ k: 'hrs', msg: un.label + ': mới xếp ' + fmt(I.sum) + '/' + fmt(R) + ' giờ (' + p.dur + ' ngày × ' + fmt(hrsDay(un)) + ' giờ).' });
       var big = I.days.filter(function (d) { return I.m[d] > k.maxH + 1e-9; });
-      if (big.length) issues.push({ k: 'cell', msg: p.label + ': ngày ' + PBNL.ranges(big) + ' ghi quá ' + fmt(k.maxH) + ' giờ/ngày (tối đa theo quy định chung).' });
+      if (big.length) issues.push({ k: 'cell', msg: un.label + ': ngày ' + PBNL.ranges(big) + ' ghi quá ' + fmt(k.maxH) + ' giờ/ngày (tối đa theo quy định chung).' });
       if (!state.split && I.first) {
         var gaps = []; for (var d = I.first; d <= I.end; d++) if (!(I.m[d] > 1e-9) && !isRest(d)) gaps.push(d);
-        if (gaps.length) issues.push({ k: 'gap', msg: p.label + ': bỏ trống ngày làm việc ' + PBNL.ranges(gaps) + ' (công việc đã bắt đầu phải làm liên tục; chỉ được nghỉ vào ngày nghỉ).' });
+        if (gaps.length) issues.push({ k: 'gap', msg: un.label + ': bỏ trống ngày làm việc ' + PBNL.ranges(gaps) + ' (công việc đã bắt đầu phải làm liên tục; chỉ được nghỉ vào ngày nghỉ).' });
       }
       if (!I.first) return;
+      // các kỹ sư của cùng một công việc làm đồng thời (trừ khi chọn giả định không cần làm đồng thời): bắt đầu cùng ngày
+      if (!state.non && !un.first) {
+        var f0 = U4.filter(function (x) { return x.p === p && x.first; })[0], F = info[f0.id];
+        if (F.first && F.first !== I.first) issues.push({ k: 'sim', msg: un.label + ' bắt đầu ngày ' + I.first + ', khác ' + f0.label + ' (ngày ' + F.first + '): các kỹ sư của cùng một công việc phải bắt đầu cùng ngày (làm đồng thời).' });
+      }
       P.byId[p.task].pred.forEach(function (q) {
-        (byTask[q] || []).forEach(function (pq) {
-          var J = info[pq.pid]; if (!J.end) return;
-          if (I.first < J.end || (I.first === J.end && J.m[J.end] + I.m[I.first] > k.maxH + 1e-9)) {
-            badPred[p.task] = 1;
-            issues.push({ k: 'pred', msg: p.label + ' bắt đầu ngày ' + I.first + ' trong khi việc trước ' + pq.label + ' kết thúc ngày ' + J.end + (I.first === J.end ? ' (cùng ngày được, nếu tổng số giờ hai việc trong ngày không quá ' + fmt(k.maxH) + ')' : '') + '.' });
-          }
-        });
+        var J = tEnd[q]; if (!J || !J.end || predSeen[p.pid + '>' + q]) return;
+        if (I.first < J.end || (I.first === J.end && J.tt + I.m[I.first] / un.frac > k.maxH + 1e-9)) {
+          badPred[p.task] = 1; predSeen[p.pid + '>' + q] = 1;
+          issues.push({ k: 'pred', msg: un.label + ' bắt đầu ngày ' + I.first + ' trong khi việc trước ' + q + ' kết thúc ngày ' + J.end + (I.first === J.end ? ' (cùng ngày được, nếu tổng số giờ hai việc trong ngày không quá ' + fmt(k.maxH) + ')' : '') + '.' });
+        }
       });
     });
-    // giao việc cho từng người: mỗi phần việc do trọn một người làm; chọn người còn đủ giờ (tối đa k.maxH/ngày)
+    // giao việc cho từng người: mỗi dòng (một kỹ sư của một công việc) do trọn một người làm; chọn người còn đủ giờ (tối đa k.maxH/ngày)
     var units = {}; keys.forEach(function (t) { units[t] = []; });
-    parts.forEach(function (p) {
-      var I = info[p.pid];
-      p.use.forEach(function (u) {
-        var key = state.pool ? '*' : u.type, f = u.frac == null ? 1 : u.frac;
-        for (var q = 0; q < u.qty; q++) { var h = {}; I.days.forEach(function (d) { h[d] = rr(I.m[d] * f); }); if (units[key]) units[key].push({ p: p, type: u.type, h: h, days: I.days }); }
-      });
+    U4.forEach(function (un) {
+      if (!un.type) return;
+      var I = info[un.id], key = state.pool ? '*' : un.type;
+      if (units[key]) units[key].push({ p: un.p, u4: un, type: un.type, h: I.m, days: I.days });
     });
     var persons = [], over = {}, ovCell = {};
     keys.forEach(function (t) {
@@ -1300,11 +1362,11 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
           var ov = 0; un.days.forEach(function (d) { var x = (L[i].load[d] || 0) + un.h[d]; if (x > k.maxH + 1e-9) ov += x - k.maxH; });
           if (ov < best - 1e-9) { best = ov; pick = i; if (ov < 1e-9) break; }
         }
-        if (pick < 0) { un.days.forEach(function (d) { over[t][d] = 1; ovCell[un.p.pid + '|' + d] = 1; }); return; }
+        if (pick < 0) { un.days.forEach(function (d) { over[t][d] = 1; ovCell[un.u4.id + '|' + d] = 1; }); return; }
         var X = L[pick]; un.days.forEach(function (d) { X.load[d] = rr((X.load[d] || 0) + un.h[d]); }); X.segs.push(un);
       });
       L.forEach(function (x) {
-        Object.keys(x.load).forEach(function (d) { if (x.load[d] > k.maxH + 1e-9) { over[t][d] = 1; x.segs.forEach(function (un) { if (un.h[d] > 1e-9) ovCell[un.p.pid + '|' + d] = 1; }); } });
+        Object.keys(x.load).forEach(function (d) { if (x.load[d] > k.maxH + 1e-9) { over[t][d] = 1; x.segs.forEach(function (un) { if (un.h[d] > 1e-9) ovCell[un.u4.id + '|' + d] = 1; }); } });
         // số ngày làm trong mỗi tuần
         var wk = {}; Object.keys(x.load).forEach(function (d) { if (x.load[d] > 1e-9) { var w = Math.floor((d - 1) / 7); wk[w] = (wk[w] || 0) + 1; } });
         Object.keys(wk).forEach(function (w) { if (wk[w] > k.maxD) issues.push({ k: 'week', msg: x.label + ' làm ' + wk[w] + ' ngày trong tuần ' + (+w + 1) + ', quá ' + k.maxD + ' ngày/tuần (' + k.sd + ' ngày thông thường + ' + (k.maxD - k.sd) + ' ngày làm thêm).' }); });
@@ -1319,8 +1381,8 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
       if (od.length) issues.push({ k: 'over', msg: (t === '*' ? 'Tổng số người' : t) + ' quá tải ngày ' + PBNL.ranges(od) + (n ? ' (có người phải làm quá ' + fmt(k.maxH) + ' giờ/ngày; rê chuột vào ô ở dòng từng người để xem).' : ' (chưa có người nào).') });
     });
     var workDays = 0, restWork = 0;
-    for (var d = 1; d <= last; d++) if (parts.some(function (p) { return info[p.pid].m[d] > 1e-9; })) { workDays++; if (isRest(d)) restWork++; }
-    var complete = parts.every(function (p) { return info[p.pid].first; });
+    for (var d = 1; d <= last; d++) if (U4.some(function (un) { return info[un.id].m[d] > 1e-9; })) { workDays++; if (isRest(d)) restWork++; }
+    var complete = U4.every(function (un) { return info[un.id].first; });
     return { info: info, persons: persons, over: over, ovCell: ovCell, issues: issues, last: last, workDays: workDays, restWork: restWork, badPred: badPred, valid: complete && !issues.length, keys: keys, cap: cap };
   }
 
@@ -1335,7 +1397,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
     while (rem.length) {
       var idx = rem.findIndex(function (p) { return P.byId[p.task].pred.every(function (q) { return (byTask[q] || []).every(function (pq) { return placed[pq.pid]; }); }); });
       if (idx < 0) idx = 0;
-      var p = rem.splice(idx, 1)[0], R = need4(p), estDay = 1, usedOnEst = 0;
+      var p = rem.splice(idx, 1)[0], R = needP(p), estDay = 1, usedOnEst = 0;
       // việc sau được làm tiếp ngay trong ngày việc trước kết thúc nếu ngày đó còn giờ
       P.byId[p.task].pred.forEach(function (q) {
         (byTask[q] || []).forEach(function (pq) {
@@ -1355,7 +1417,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
         }
         s[p.pid] = m;
         var sub = {}; parts.forEach(function (q) { sub[q.pid] = placed[q.pid] || q === p ? s[q.pid] : {}; });
-        if (!hard(eval4(sub))) break;
+        if (!hard(eval4(toUnits(sub)))) break;
       }
       placed[p.pid] = 1;
     }
@@ -1363,16 +1425,21 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
   }
   // thử vài thứ tự ưu tiên (thứ tự bắt đầu đang có, bắt đầu muộn nhất, kết thúc muộn nhất, bắt đầu sớm nhất), lấy lịch ngắn nhất
   function cal2wd(d) { var sd = k4().sd; return isRest(d) ? 0 : Math.floor((d - 1) / 7) * sd + ((d - 1) % 7) + 1; }
-  // lịch trên biểu đồ là lịch 8 giờ/ngày hợp lệ (mọi ô đúng 8 giờ, chỉ ngày làm việc) → trả về lịch theo ngày làm việc
+  // lịch trên biểu đồ là lịch giờ thông thường hợp lệ (mỗi kỹ sư làm đúng số giờ/ngày của vị trí, chỉ ngày làm việc,
+  // các kỹ sư của một công việc làm cùng các ngày) → trả về lịch theo ngày làm việc của từng công việc
   function board8() {
     if (!E4 || !E4.valid) return null;
-    var k = k4(), sched = {}, ok = true;
-    parts.forEach(function (p) { var m = state.s4[p.pid]; sched[p.pid] = s4Days(m).map(function (d) { if (isRest(d) || Math.abs(m[d] - k.sh) > 1e-9) ok = false; return cal2wd(d); }); });
+    var sched = {}, ok = true;
+    U4.forEach(function (un) {
+      var m = state.s4[un.id], w = s4Days(m).map(function (d) { if (isRest(d) || Math.abs(m[d] - hrsDay(un)) > 1e-9) ok = false; return cal2wd(d); });
+      var key = w.join(',');
+      if (sched[un.p.pid] == null) sched[un.p.pid] = w; else if (sched[un.p.pid].join(',') !== key) ok = false;
+    });
     return ok ? sched : null;
   }
   function fill4(h, dpw) {
     var b8 = board8(); if (b8) return { s: s4Compress(b8, h, dpw), how: 'compress', T: E4.workDays };
-    var cur = {}; parts.forEach(function (p) { cur[p.pid] = start4(p.pid) || 1e9; });
+    var cur = {}; U4.forEach(function (un) { var st = start4(un.id) || 1e9; cur[un.p.pid] = Math.min(cur[un.p.pid] || 1e9, st); });
     var ranks = [
       function (p) { return cur[p.pid] * 1000 + C.r[p.task].es; },
       function (p) { return C.r[p.task].ls * 1000 + C.r[p.task].es; },
@@ -1381,7 +1448,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
     ];
     var best = null, bestKey = Infinity;
     ranks.forEach(function (rk) {
-      var s = fill4Once(h, dpw, rk), E = eval4(s), key = (E.valid ? 0 : 1e6) + E.workDays * 1000 + E.last;
+      var s = toUnits(fill4Once(h, dpw, rk)), E = eval4(s), key = (E.valid ? 0 : 1e6) + E.workDays * 1000 + E.last;
       if (key < bestKey) { bestKey = key; best = s; }
     });
     return { s: best, how: 'sgs' };
@@ -1396,7 +1463,8 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
     $('otH').className = h < k.sh || h > k.maxH + 1e-9 ? 'err' : ''; $('otD').className = dpw < k.sd || dpw > k.maxD ? 'err' : '';
     if (!P || !P.ok || !parts.length) { E4 = null; $('g4wrap').innerHTML = ''; $('s4Status').innerHTML = ''; $('otOut').innerHTML = ''; return; }
     // dữ liệu bài (công việc, thời gian, việc trước, nguồn lực) hoặc quy định giờ/ngày, ngày/tuần đổi → về lịch bắt đầu sớm nhất
-    var sig = JSON.stringify([state.rows, state.non, k.sh, k.sd]);
+    units4();
+    var sig = JSON.stringify(['u', state.rows, state.non, k.sh, k.sd, allocMap()]);
     if (!s4Ok() || (state.s4sig && state.s4sig !== sig)) state.s4 = s4FromWork(PBNL.esSchedule(P, parts));
     state.s4sig = sig;
     E4 = eval4(state.s4);
@@ -1417,21 +1485,20 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
     var wkc = function (d) { return (d > 1 && (d - 1) % 7 === 0 ? ' wk' : '') + (d === dlc ? ' dl' : ''); };
     var g = '<table class="g otg g4"><thead><tr><th class="lab">Tuần</th>';
     for (var w = 0; w * 7 < H; w++) g += '<th colspan="7"' + (w ? ' class="wk"' : '') + '>Tuần ' + (w + 1) + '</th>';
-    g += '</tr><tr><th class="lab"><span class="lh">Công việc<br><small>(nguồn lực, giờ/ngày) · số giờ cần</small></span><span class="ctlh noprint">Ngày bắt đầu<br>(ngày theo lịch)</span></th>';
+    g += '</tr><tr><th class="lab"><span class="lh">Công việc – kỹ sư<br><small>giờ/ngày · số giờ cần</small></span><span class="ctlh noprint">Ngày bắt đầu<br>(ngày theo lịch)</span></th>';
     for (var d = 1; d <= H; d++) g += '<th class="' + (isRest(d) ? 'hoh' : '') + (d > 1 && (d - 1) % 7 === 0 ? ' wk' : '') + '"' + (isRest(d) ? ' title="Ngày nghỉ"' : '') + '>' + d + '</th>';
     g += '</tr></thead><tbody>';
-    parts.forEach(function (p) {
-      var I = E.info[p.pid], crit = C.r[p.task].slack === 0, bad = E.badPred[p.task];
-      var resTxt = p.use.map(function (u) { return (state.non ? '' : u.type + (u.qty > 1 ? ':' + u.qty : '')) + (u.frac < 1 ? (state.non ? '' : ' ') + hTxt(u.frac) : ''); }).filter(Boolean).join(', ');
-      g += '<tr><td class="lab"><b>' + esc(p.label) + '</b>' + (resTxt ? ' <small>(' + esc(resTxt) + ')</small>' : '') + ' <small>· ' + fmt(need4(p)) + ' giờ</small>' +
-        '<span class="ctl noprint"><button class="sm" data-mv4="-1" data-p="' + esc(p.pid) + '" title="Lùi 1 ngày về trước">◀</button><input data-st4="' + esc(p.pid) + '" inputmode="numeric" value="' + (I.first || '') + '" aria-label="Ngày bắt đầu ' + esc(p.label) + '"><button class="sm" data-mv4="1" data-p="' + esc(p.pid) + '" title="Dời 1 ngày về sau">▶</button></span></td>';
+    U4.forEach(function (un) {
+      var p = un.p, id = un.id, I = E.info[id], crit = C.r[p.task].slack === 0, bad = E.badPred[p.task];
+      g += '<tr class="' + (un.first ? 'tfirst' : '') + '"><td class="lab"><b>' + esc(un.label) + '</b> <small>· ' + fmt(hrsDay(un)) + ' giờ/ngày · cần ' + fmt(need4(un)) + ' giờ</small>' +
+        '<span class="ctl noprint"><button class="sm" data-mv4="-1" data-p="' + esc(id) + '" title="Lùi 1 ngày về trước">◀</button><input data-st4="' + esc(id) + '" inputmode="numeric" value="' + (I.first || '') + '" aria-label="Ngày bắt đầu ' + esc(un.label) + '"><button class="sm" data-mv4="1" data-p="' + esc(id) + '" title="Dời 1 ngày về sau">▶</button></span></td>';
       for (var d2 = 1; d2 <= H; d2++) {
         var x = I.m[d2], cls = 'c', txt = '', tip = '';
         if (x > 1e-9) {
-          cls += ' on' + (crit ? ' crit' : '') + (bad ? ' badp' : '') + (x > k.sh + 1e-9 ? ' otx' : '') + (isRest(d2) ? ' hox' : '') + (E.ovCell[p.pid + '|' + d2] ? ' ov' : '');
-          txt = fmt(x); tip = p.label + ', ngày ' + d2 + ': ' + fmt(x) + ' giờ' + (isRest(d2) ? ' (ngày nghỉ)' : x > k.sh + 1e-9 ? ' (làm thêm ' + fmt(rr(x - k.sh)) + ' giờ)' : '') + ' – bấm để sửa số giờ, kéo để dời';
-        } else if (I.first && d2 > I.first && d2 < I.end) { cls += ' gap'; tip = p.label + ', ngày ' + d2 + ': nghỉ – bấm để gõ số giờ nếu làm ngày này'; }
-        g += '<td class="' + cls + wkc(d2) + '" data-p="' + esc(p.pid) + '" data-d="' + d2 + '"' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + txt + '</td>';
+          cls += ' on' + (crit ? ' crit' : '') + (bad ? ' badp' : '') + (x > k.sh + 1e-9 ? ' otx' : '') + (isRest(d2) ? ' hox' : '') + (E.ovCell[id + '|' + d2] ? ' ov' : '');
+          txt = fmt(x); tip = un.label + ', ngày ' + d2 + ': ' + fmt(x) + ' giờ' + (isRest(d2) ? ' (ngày nghỉ)' : x > k.sh + 1e-9 ? ' (làm thêm ' + fmt(rr(x - k.sh)) + ' giờ)' : '') + ' – bấm để sửa số giờ, kéo để dời';
+        } else if (I.first && d2 > I.first && d2 < I.end) { cls += ' gap'; tip = un.label + ', ngày ' + d2 + ': nghỉ – bấm để gõ số giờ nếu làm ngày này'; }
+        g += '<td class="' + cls + wkc(d2) + '" data-p="' + esc(id) + '" data-d="' + d2 + '"' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + txt + '</td>';
       }
       g += '</tr>';
     });
@@ -1455,7 +1522,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
       g += '</tr>';
     });
     g += '</tbody></table>';
-    g += '<p class="exnote">Ô thanh công việc: số giờ làm trong ngày; <span class="lg lgotx">10</span> viền cam = làm quá ' + fmt(k.sh) + ' giờ (làm thêm giờ); <span class="lg lghox">8</span> viền tím = làm vào ngày nghỉ; ô gạch xám = nghỉ trong thời gian thực hiện. Dòng từng người: <span class="lg ok">8</span> trong giờ, <span class="lg otc">8+2</span> trong giờ + ngoài giờ, <span class="lg hoc">8</span> làm ngày nghỉ, ô đỏ = quá ' + fmt(k.maxH) + ' giờ. Đường đỏ dọc là hạn yêu cầu (' + dl + ' ngày làm việc = ngày lịch thứ ' + dlc + ').</p>';
+    g += '<p class="exnote">Mỗi kỹ sư của mỗi công việc một dòng; số trong ô là số giờ kỹ sư đó làm việc này trong ngày; dòng từng người phía dưới cộng các ô của cùng một người ở mọi công việc trong ngày (rê chuột vào ô để xem gồm những việc nào). <span class="lg lgotx">10</span> viền cam = làm quá ' + fmt(k.sh) + ' giờ (làm thêm giờ); <span class="lg lghox">8</span> viền tím = làm vào ngày nghỉ; ô gạch xám = nghỉ trong thời gian thực hiện. Dòng từng người: <span class="lg ok">8</span> trong giờ, <span class="lg otc">8+2</span> trong giờ + ngoài giờ, <span class="lg hoc">8</span> làm ngày nghỉ, ô đỏ = quá ' + fmt(k.maxH) + ' giờ. Đường đỏ dọc là hạn yêu cầu (' + dl + ' ngày làm việc = ngày lịch thứ ' + dlc + ').</p>';
     var wrap = $('g4wrap'), sl = wrap.scrollLeft, stp = wrap.scrollTop; wrap.innerHTML = g; wrap.scrollLeft = sl; wrap.scrollTop = stp;
   }
   function result4() {
@@ -1476,7 +1543,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
     out += '<tr class="hl"><td class="l">Cộng</td><td>' + fmt(rr(S.inH)) + '</td><td>' + fmt(rr(S.otH)) + '</td><td>' + fmt(rr(S.hoH)) + '</td><td>' + fmt(rr(S.tot)) + '</td><td>' + fmt(rr(S.units)) + '</td>' + (hasPrice ? '<td>' + money(S.cost) + '</td><td>' + money(S.cost0) + '</td>' : '') + '</tr></table></div>';
     var inc = S.tot ? (S.units / S.tot - 1) * 100 : 0;
     out += '<p>Ngân sách nhân công: từ ' + fmt(rr(S.tot)) + ' lên <b>' + fmt(rr(S.units)) + '</b> giờ công quy đổi, tăng <b>' + fmt(inc, 1) + '%</b>' + (hasPrice ? ' (chi phí từ ' + money(S.cost0) + ' lên ' + money(S.cost) + ' ' + esc(cur()) + ')' : '') + '.</p>';
-    out += '<p class="muted">Cách tính: mỗi công việc cần đủ số giờ = số ngày × ' + fmt(k.sh) + ' giờ; mỗi người làm công việc làm (số giờ trong ô × số giờ/ngày ở Bước 2 ÷ ' + fmt(k.sh) + '). Trong ngày làm việc, ' + fmt(k.sh) + ' giờ đầu của mỗi người tính trong giờ, phần vượt tính ngoài giờ; giờ làm vào ngày nghỉ (ngày thứ ' + (k.sd + 1) + ' trở đi trong tuần) tính ngày nghỉ. Dự án bắt đầu vào ngày đầu tuần; mỗi phần việc do trọn một người làm; mỗi người chỉ được trả cho giờ thực làm.</p>';
+    out += '<p class="muted">Cách tính: mỗi kỹ sư của mỗi công việc có một dòng; kỹ sư đó cần đủ số giờ = số ngày của công việc × số giờ/ngày của vị trí ở Bước 2; số trong ô là số giờ kỹ sư đó làm việc này trong ngày, dòng từng người cộng các ô của người đó ở mọi công việc. Trong ngày làm việc, ' + fmt(k.sh) + ' giờ đầu của mỗi người tính trong giờ, phần vượt tính ngoài giờ; giờ làm vào ngày nghỉ (ngày thứ ' + (k.sd + 1) + ' trở đi trong tuần) tính ngày nghỉ. Dự án bắt đầu vào ngày đầu tuần; mỗi phần việc do trọn một người làm; mỗi người chỉ được trả cho giờ thực làm.</p>';
     return out;
   }
   $('btn4ES').onclick = function () { if (!P || !P.ok) return; pushUndo(); state.s4 = s4FromWork(PBNL.esSchedule(P, parts)); recompute(); };
@@ -1498,14 +1565,26 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
     var commit = function (ok) {
       if (done) return; done = true;
       var v = num(inp.value, NaN);
-      if (ok && !isNaN(v) && v >= 0 && Math.abs(v - x) > 1e-9) { pushUndo(); state.s4[pid][d] = rr(v); relay4(pid, d); }
+      var msg = '';
+      if (ok && !isNaN(v) && v >= 0 && Math.abs(v - x) > 1e-9) {
+        pushUndo(); state.s4[pid][d] = rr(v); relay4(pid, d);
+        var got = (state.s4[pid] || {})[d] || 0, un = U4by[pid], p = un.p;
+        // kỹ sư chỉ cần đủ số giờ (số ngày × giờ/ngày của vị trí): gõ nhiều hơn số giờ còn lại thì ô chỉ nhận phần còn lại
+        if (got < v - 1e-9) {
+          var before = 0; s4Days(state.s4[pid]).forEach(function (dd) { if (dd < d) before += state.s4[pid][dd]; });
+          msg = '<div class="note info"><b>' + esc(un.label) + ' chỉ cần ' + fmt(need4(un)) + ' giờ</b> (' + p.dur + ' ngày × ' + fmt(hrsDay(un)) + ' giờ). Các ngày trước ngày ' + d + ' đã làm ' + fmt(rr(before)) + ' giờ nên ngày ' + d + ' chỉ còn ' + fmt(got) + ' giờ' + (got < 1e-9 ? ' – công việc đã xong trước ngày này' : '') + '; ô ghi ' + fmt(got) + ' thay cho ' + fmt(v) + '. Muốn làm ' + fmt(v) + ' giờ ngày ' + d + ' thì giảm số giờ ở các ngày trước.</div>';
+        }
+      }
       recompute();
+      if (msg) $('s4Status').insertAdjacentHTML('afterbegin', msg);
     };
     inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); commit(true); } else if (e.key === 'Escape') commit(false); });
     inp.addEventListener('blur', function () { commit(true); });
   }
   $('g4wrap').addEventListener('pointerdown', function (e) {
     var td = e.target.closest('td.c'); if (!td || !td.dataset.p || e.button > 0 || e.target.tagName === 'INPUT') return;
+    // đang gõ ở ô khác: lưu ô đó trước (bảng vẽ lại), rồi mới xử lý ô vừa bấm
+    var ae = document.activeElement; if (ae && ae.classList && ae.classList.contains('e4')) ae.blur();
     var pid = td.dataset.p, I = E4 && E4.info[pid]; if (!I) return;
     drag4 = { pid: pid, d0: +td.dataset.d, st: start4(pid), moved: false, td: td, inBar: I.first && +td.dataset.d >= I.first && +td.dataset.d <= I.end };
     e.preventDefault();
@@ -1521,6 +1600,8 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
   });
   document.addEventListener('pointerup', function () {
     if (!drag4) return; var g = drag4; drag4 = null;
+    // ô vừa sửa ở ô khác được lưu khi rời ô → bảng vẽ lại; tìm lại ô vừa bấm trong bảng mới
+    if (!g.moved && !g.td.isConnected) g.td = $('g4wrap').querySelector('td.c[data-p="' + CSS.escape(g.pid) + '"][data-d="' + g.d0 + '"]') || g.td;
     if (!g.moved && g.td.isConnected) {
       var I = E4.info[g.pid], d = g.d0;
       // bấm trong thanh (kể cả ô nghỉ) hoặc ngay trước ngày bắt đầu thì sửa số giờ
@@ -1580,15 +1661,17 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
   // dòng công việc (số giờ làm trong ngày nếu không trọn ngày), dòng giờ làm của từng người (trong giờ + ngoài giờ, ngày nghỉ),
   // dòng số người làm việc mỗi ngày theo từng vị trí.
   function otGantt(An, r, h, dpw) {
-    var cd = state.cond, N = r.last, ho = function (d) { return (d - 1) % dpw >= cd.stdD; };
-    var H = N;
+    var cd = state.cond, N = r.last;
+    // tuần đủ 7 ngày: ngày thứ 1..dpw trong tuần có làm (ngày làm việc thứ nd), các ngày còn lại nghỉ hẳn
+    var cols = [], Hc = Math.ceil(N / dpw) * 7;
+    for (var c = 1; c <= Hc; c++) { var wi = (c - 1) % 7; cols.push({ c: c, nd: wi < dpw ? Math.floor((c - 1) / 7) * dpw + wi + 1 : 0, ho: wi >= cd.stdD }); }
     var g = '<h4>Biểu đồ Gantt sau khi làm thêm giờ (' + fmt(h) + ' giờ/ngày, ' + dpw + ' ngày/tuần): ' + fmt(r.W) + ' ngày làm việc</h4>';
     g += '<div class="gwrap"><table class="g otg"><thead><tr><th class="lab">Tuần</th>';
-    for (var w = 0; w * dpw < H; w++) { var span = Math.min(dpw, H - w * dpw); g += '<th colspan="' + span + '"' + (w ? ' class="wk"' : '') + '>Tuần ' + (w + 1) + '</th>'; }
+    for (var w = 0; w * 7 < Hc; w++) g += '<th colspan="7"' + (w ? ' class="wk"' : '') + '>Tuần ' + (w + 1) + '</th>';
     g += '<th class="tot" rowspan="2">Tổng giờ</th></tr><tr><th class="lab">Ngày làm việc thứ</th>';
-    for (var d = 1; d <= H; d++) g += '<th class="' + (ho(d) ? 'hoh' : '') + (d > 1 && (d - 1) % dpw === 0 ? ' wk' : '') + '"' + (ho(d) ? ' title="Ngày nghỉ (làm thêm)"' : '') + '>' + d + '</th>';
+    cols.forEach(function (o) { g += '<th class="' + (o.ho ? 'hoh' : '') + wkC(o.c) + '"' + (o.ho ? ' title="Ngày nghỉ' + (o.nd ? ' (có làm thêm)' : '') + '"' : '') + '>' + (o.nd ? (o.nd <= N ? o.nd : '') : '<small>nghỉ</small>') + '</th>'; });
     g += '</tr></thead><tbody>';
-    var wkc = function (d) { return (d > 1 && (d - 1) % dpw === 0 ? ' wk' : ''); };
+    var wkc = wkC;
     // công việc: giờ của từng ngày gốc [(d−1)·stdH, d·stdH) dồn vào ngày mới ⌊t/h⌋+1
     parts.forEach(function (p) {
       var hrs = {}, tot = 0;
@@ -1598,40 +1681,44 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
       });
       var crit = C.r[p.task].slack === 0;
       g += '<tr><td class="lab"><b>' + esc(p.label) + '</b> <small>· ' + fmt(p.dur * cd.stdH) + ' giờ lịch gốc</small></td>';
-      for (var d2 = 1; d2 <= H; d2++) {
-        var v = hrs[d2] || 0, full = v >= h - 1e-9;
-        g += '<td class="c' + (v ? ' on' + (crit ? ' crit' : '') : '') + wkc(d2) + '" style="cursor:default"' + (v ? ' title="' + esc(p.task) + ', ngày ' + d2 + ': ' + fmt(v) + ' giờ"' : '') + '>' + (v && !full ? fmt(v) : '') + '</td>';
-      }
+      cols.forEach(function (o) {
+        if (!o.nd) { var wb = (Math.floor((o.c - 1) / 7) + 1) * dpw; g += '<td class="c rest' + (hrs[wb] && hrs[wb + 1] ? ' gap' : '') + wkc(o.c) + '"></td>'; return; }
+        var d2 = o.nd, v = hrs[d2] || 0, full = v >= h - 1e-9;
+        g += '<td class="c' + (v ? ' on' + (crit ? ' crit' : '') : '') + wkc(o.c) + '" style="cursor:default"' + (v ? ' title="' + esc(p.task) + ', ngày làm việc ' + d2 + ': ' + fmt(v) + ' giờ"' : '') + '>' + (v && !full ? fmt(v) : '') + '</td>';
+      });
       g += '<td class="tot">' + fmt(tot) + '</td></tr>';
     });
     // giờ làm của từng người
-    g += '<tr class="sep"><td class="lab">Số giờ làm của từng người</td><td colspan="' + (H + 1) + '"></td></tr>';
+    g += '<tr class="sep"><td class="lab">Số giờ làm của từng người</td><td colspan="' + (Hc + 1) + '"></td></tr>';
     r.rows.forEach(function (x) {
       g += '<tr class="pr"><td class="lab">' + esc(x.label) + '</td>';
-      for (var d3 = 1; d3 <= H; d3++) {
-        var e = x.det[d3], cls = 'ld', txt = '', tip = '';
+      cols.forEach(function (o) {
+        if (!o.nd) { g += '<td class="ld rest' + wkc(o.c) + '"></td>'; return; }
+        var d3 = o.nd, e = x.det[d3], cls = 'ld', txt = '', tip = '';
         if (!e || e.inH + e.otH + e.hoH < 1e-9) cls += ' zero';
         else if (e.hoH > 1e-9) { cls += ' hoc'; txt = fmt(e.hoH); tip = fmt(e.hoH) + ' giờ làm ngày nghỉ'; }
         else if (e.otH > 1e-9) { cls += ' otc'; txt = fmt(e.inH) + '+' + fmt(e.otH); tip = fmt(e.inH) + ' giờ trong giờ + ' + fmt(e.otH) + ' giờ ngoài giờ'; }
         else { cls += ' ok'; txt = fmt(e.inH); tip = fmt(e.inH) + ' giờ trong giờ'; }
-        g += '<td class="' + cls + wkc(d3) + '"' + (tip ? ' title="' + esc(x.label) + ', ngày ' + d3 + ': ' + tip + '"' : '') + '>' + txt + '</td>';
-      }
+        g += '<td class="' + cls + wkc(o.c) + '"' + (tip ? ' title="' + esc(x.label) + ', ngày làm việc ' + d3 + ': ' + tip + '"' : '') + '>' + txt + '</td>';
+      });
       g += '<td class="tot">' + fmt(x.tot) + '</td></tr>';
     });
     // số người làm việc mỗi ngày
-    g += '<tr class="sep"><td class="lab">Số người làm việc / sẵn có</td><td colspan="' + (H + 1) + '"></td></tr>';
+    g += '<tr class="sep"><td class="lab">Số người làm việc / sẵn có</td><td colspan="' + (Hc + 1) + '"></td></tr>';
     var keys = An.keys.slice(); if (keys.length > 1) keys.push('__all');
     keys.forEach(function (k) {
       var rows = r.rows.filter(function (x) { return k === '__all' || x.type === k; }), capK = k === '__all' ? r.rows.length : An.cap[k], sum = 0;
       g += '<tr><td class="lab"><b>' + (k === '__all' ? 'Tổng số người' : k === '*' ? 'Số người' : esc(k)) + '</b> <small>(sẵn có ' + capK + ')</small></td>';
-      for (var d4 = 1; d4 <= H; d4++) {
-        var n = rows.filter(function (x) { var e = x.det[d4]; return e && e.inH + e.otH + e.hoH > 1e-9; }).length; sum += n;
-        g += '<td class="ld ' + (n ? 'ok' : 'zero') + wkc(d4) + '">' + n + '</td>';
-      }
+      cols.forEach(function (o) {
+        if (!o.nd) { g += '<td class="ld rest' + wkc(o.c) + '"></td>'; return; }
+        if (o.nd > N) { g += '<td class="ld' + wkc(o.c) + '"></td>'; return; }
+        var d4 = o.nd, n = rows.filter(function (x) { var e = x.det[d4]; return e && e.inH + e.otH + e.hoH > 1e-9; }).length; sum += n;
+        g += '<td class="ld ' + (n ? 'ok' : 'zero') + wkc(o.c) + '">' + n + '</td>';
+      });
       g += '<td class="tot" title="Tổng số người-ngày làm việc">' + sum + '</td></tr>';
     });
     g += '</tbody></table></div>';
-    g += '<p class="muted" style="font-size:.86rem">Cột tô tím ở dòng tiêu đề là ngày nghỉ trong tuần (ngày thứ ' + (cd.stdD + 1) + (dpw > cd.stdD + 1 ? '–' + dpw : '') + ' của tuần), làm thêm ×' + fmt((100 + cd.addHo) / 100) + '. Dòng công việc: số giờ ghi cạnh tên là thời gian công việc chiếm trên lịch gốc (số ngày × ' + fmt(cd.stdH) + ' giờ), không phải số giờ công; ô đầy là công việc diễn ra trọn ' + fmt(h) + ' giờ của ngày; số trong ô là số giờ khi không trọn ngày. Ai làm bao nhiêu giờ xem ở dòng từng người. Dòng từng người: <span class="lg ok">8</span> = giờ trong giờ; <span class="lg otc">8+4</span> = ' + fmt(cd.stdH) + ' giờ trong giờ + giờ ngoài giờ (×' + fmt((100 + cd.addOt) / 100) + '); <span class="lg hoc">12</span> = giờ làm ngày nghỉ; ô xám = không làm. Rê chuột vào ô để xem chi tiết.</p>';
+    g += '<p class="muted" style="font-size:.86rem">Mỗi tuần đủ 7 ngày; cột tô tím ở dòng tiêu đề là ngày nghỉ trong tuần (ngày thứ ' + (cd.stdD + 1) + '–7 của tuần): cột có số là ngày nghỉ có làm thêm (×' + fmt((100 + cd.addHo) / 100) + '), cột ghi “nghỉ” là không làm. Dòng công việc: số giờ ghi cạnh tên là thời gian công việc chiếm trên lịch gốc (số ngày × ' + fmt(cd.stdH) + ' giờ), không phải số giờ công; ô đầy là công việc diễn ra trọn ' + fmt(h) + ' giờ của ngày; số trong ô là số giờ khi không trọn ngày. Ai làm bao nhiêu giờ xem ở dòng từng người. Dòng từng người: <span class="lg ok">8</span> = giờ trong giờ; <span class="lg otc">8+4</span> = ' + fmt(cd.stdH) + ' giờ trong giờ + giờ ngoài giờ (×' + fmt((100 + cd.addOt) / 100) + '); <span class="lg hoc">12</span> = giờ làm ngày nghỉ; ô xám = không làm. Rê chuột vào ô để xem chi tiết.</p>';
     return g;
   }
 
@@ -1841,31 +1928,31 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
   // có công việc làm ít hơn cả ngày → các bảng tải hiện theo giờ thay cho số người lẻ
   function anyPartial() { return parts.some(function (p) { return p.use.some(function (u) { return u.frac != null && u.frac < 1 - 1e-9; }); }); }
   function ganttStatic(sched, An, H, title) {
-    var dl = deadline(), wk = Math.round(state.cond.stdD) || 5;
-    var g = '<div class="gwrap"><table class="g"><thead><tr><th class="lab">' + esc(title) + '</th>';
-    for (var d = 1; d <= H; d++) g += '<th' + (d > 1 && (d - 1) % wk === 0 ? ' class="wk"' : '') + '>' + d + '</th>';
-    g += '</tr></thead><tbody>';
+    var dl = deadline(), cols = calCols(H);
+    var g = '<div class="gwrap"><table class="g">' + calHead(cols, esc(title) + ' <small>· ngày làm việc thứ</small>') + '<tbody>';
     parts.forEach(function (p) {
       var set = {}; An.part[p.pid].days.forEach(function (x) { set[x] = 1; });
       var crit = C.r[p.task].slack === 0;
       g += '<tr><td class="lab"><b>' + esc(p.label) + '</b> <small>· ' + p.dur + 'n</small></td>';
-      for (var d2 = 1; d2 <= H; d2++) {
-        var cls = 'c' + (set[d2] ? ' on' + (crit ? ' crit' : '') : '') + (d2 === dl ? ' dl' : '') + (d2 > 1 && (d2 - 1) % wk === 0 ? ' wk' : '');
+      cols.forEach(function (o) {
+        if (!o.w) { g += restCell(o, set); return; }
+        var d2 = o.w, cls = 'c' + (set[d2] ? ' on' + (crit ? ' crit' : '') : '') + (d2 === dl ? ' dl' : '') + wkC(o.c);
         g += '<td class="' + cls + '" style="cursor:default">' + (set[d2] && !set[d2 - 1] ? esc(p.task) : '') + '</td>';
-      }
+      });
       g += '</tr>';
     });
     var hm = anyPartial(), SH = stdH();
-    g += '<tr class="sep"><td class="lab">' + (hm ? 'Số giờ cần / sẵn có mỗi ngày (giờ)' : 'Số người cần / sẵn có') + '</td><td colspan="' + H + '"></td></tr>';
+    g += '<tr class="sep"><td class="lab">' + (hm ? 'Số giờ cần / sẵn có mỗi ngày (giờ)' : 'Số người cần / sẵn có') + '</td><td colspan="' + cols.length + '"></td></tr>';
     An.keys.forEach(function (k) {
       g += '<tr><td class="lab"><b>' + (k === '*' ? 'Tổng số người' : esc(k)) + '</b> <small>(sẵn có ' + An.cap[k] + ' người' + (hm ? ' = ' + fmt(An.cap[k] * SH) + ' giờ' : '') + ')</small></td>';
-      for (var d3 = 1; d3 <= H; d3++) {
-        var v = d3 <= An.finish ? An.load[k][d3] : null, cls2 = 'ld';
+      cols.forEach(function (o) {
+        if (!o.w) { g += '<td class="ld rest' + wkC(o.c) + '"></td>'; return; }
+        var d3 = o.w, v = d3 <= An.finish ? An.load[k][d3] : null, cls2 = 'ld';
         if (v != null) cls2 += An.over[k].indexOf(d3) >= 0 ? ' over' : v === 0 ? ' zero' : ' ok';
         if (d3 === dl) cls2 += ' dl';
-        if (d3 > 1 && (d3 - 1) % wk === 0) cls2 += ' wk';
+        cls2 += wkC(o.c);
         g += '<td class="' + cls2 + '">' + (v == null ? '' : hm ? fmt(v * SH, 1) : fmt(v, 2)) + '</td>';
-      }
+      });
       g += '</tr>';
     });
     return g + '</tbody></table></div>';
