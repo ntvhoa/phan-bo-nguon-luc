@@ -145,6 +145,9 @@ span.lg{display:inline-block;padding:0 4px;border-radius:3px;font-weight:700}
 span.lg.ok{background:var(--ok-cell);color:var(--ok-text)} span.lg.otc{background:var(--ot-cell);color:var(--ot-text)} span.lg.hoc{background:var(--ho-cell);color:var(--ho-text)}
 table.g tr.sep td{background:var(--head);font-weight:600;text-align:left;padding:2px 6px}
 .lab .ctl{float:right;display:inline-flex;gap:3px;align-items:center}
+p.exnote{position:sticky;left:0;margin:6px 0 2px;padding:0 6px;font-size:.8rem;color:var(--muted);white-space:normal;box-sizing:border-box;width:100%}
+th.lab .lh{display:inline-block;line-height:1.2;vertical-align:bottom}
+th.lab .ctlh{float:right;text-align:center;font-size:.72rem;font-weight:normal;line-height:1.2;min-width:104px}
 .lab .ctl input{width:46px;padding:1px 4px;font-size:.8rem;text-align:right}
 .lab .cnt{font-size:.78rem;color:var(--muted)}
 .lab .cnt.bad{color:var(--bad);font-weight:700}
@@ -347,8 +350,8 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
 </footer>
 </main>
 <!-- ?v=… : đổi số khi sửa file .js để trình duyệt không dùng bản cũ đã lưu tạm -->
-<script src="pbnl.js?v=20261201b"></script>
-<script src="loigiai-mau.js?v=20261201b"></script>
+<script src="pbnl.js?v=20261201c"></script>
+<script src="loigiai-mau.js?v=20261201c"></script>
 <script>
 (function () {
   'use strict';
@@ -885,7 +888,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
   }
 
   // ---------- Bước 3 ----------
-  function opt() { return { cap: state.cap, pool: state.pool, poolN: state.poolN, split: state.split, nonSimul: state.non }; }
+  function opt() { return { cap: state.cap, pool: state.pool, poolN: state.poolN, split: state.split, nonSimul: state.non, stdH: stdH() }; }
   function pushUndo() { undo.push(JSON.stringify({ sched: state.sched, sched4: state.sched4, sched5: state.sched5, q5cap: state.q5cap, cap: state.cap, pool: state.pool, poolN: state.poolN, split: state.split, non: state.non })); if (undo.length > 60) undo.shift(); setUndoBtns(); }
   function setUndoBtns() { ['btnUndo', 'btn4Undo', 'btn5Undo'].forEach(function (id) { $(id).disabled = !undo.length; }); }
   function doUndo() {
@@ -989,7 +992,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
     var An = boardA(wrap);
     if (!An || !parts.length) { $(wrap).innerHTML = '<p class="muted" style="padding:10px">Nhập dữ liệu hợp lệ ở Bước 1 để xếp lịch.</p>'; return; }
     var dl = deadline(), H = Math.max(dl, An.finish, C.T) + 6, wk = Math.round(state.cond.stdD) || 5;
-    var h = '<table class="g"><thead><tr><th class="lab">Công việc (nguồn lực) · bắt đầu</th>';
+    var h = '<table class="g"><thead><tr><th class="lab"><span class="lh">Công việc<br><small>(nguồn lực, giờ/ngày) · số ngày</small></span><span class="ctlh noprint">' + (state.split ? 'Số ngày đã xếp /<br>số ngày cần' : 'Ngày bắt đầu<br>(ngày làm việc thứ)') + '</span></th>';
     for (var d = 1; d <= H; d++) h += '<th' + (d > 1 && (d - 1) % wk === 0 ? ' class="wk"' : '') + '>' + d + '</th>';
     h += '</tr></thead><tbody>';
     parts.forEach(function (p) {
@@ -1014,37 +1017,52 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
       }
       h += '</tr>';
     });
-    h += '<tr class="sep"><td class="lab">Số người cần / sẵn có</td><td colspan="' + H + '"></td></tr>';
+    // có công việc làm ít hơn cả ngày → tính và hiện theo giờ (số người lẻ như 0,63 khó đọc); mọi việc làm cả ngày → hiện theo số người
+    var anyPart = anyPartial();
+    var SH = stdH(), ex = null, dayTasks = {};
+    An.keys.forEach(function (k) { dayTasks[k] = {}; });
+    parts.forEach(function (p) {
+      var info = An.part[p.pid]; if (!info) return;
+      p.use.forEach(function (u) {
+        var k = state.pool ? '*' : u.type, f = u.frac == null ? 1 : u.frac; if (!dayTasks[k]) return;
+        info.days.forEach(function (d) { (dayTasks[k][d] = dayTasks[k][d] || []).push(p.task + (state.pool ? ' (' + u.type + ')' : '') + ' ' + fmt(u.qty * f * SH, 2) + ' giờ' + (u.qty > 1 ? ' (' + u.qty + ' người)' : '')); });
+      });
+    });
+    h += '<tr class="sep"><td class="lab">' + (anyPart ? 'Số giờ cần / sẵn có mỗi ngày (giờ)' : 'Số người cần / sẵn có') + '</td><td colspan="' + H + '"></td></tr>';
     An.keys.forEach(function (k) {
-      h += '<tr><td class="lab"><b>' + (k === '*' ? 'Tổng số người' : esc(k)) + '</b> <small>(sẵn có ' + An.cap[k] + ')</small></td>';
+      var nm = k === '*' ? 'Tổng số người' : esc(k);
+      h += '<tr><td class="lab"><b>' + nm + '</b> <small>(sẵn có ' + An.cap[k] + ' người' + (anyPart ? ' = ' + fmt(An.cap[k] * SH) + ' giờ' : '') + ')</small></td>';
       for (var d = 1; d <= H; d++) {
-        var v = d <= An.finish ? An.load[k][d] : null, cls = 'ld';
-        if (v != null) cls += An.over[k].indexOf(d) >= 0 ? ' over' : v === 0 ? ' zero' : ' ok';
+        var v = d <= An.finish ? An.load[k][d] : null, cls = 'ld', isOver = v != null && An.over[k].indexOf(d) >= 0, lst = dayTasks[k][d] || [];
+        if (v != null) cls += isOver ? ' over' : v === 0 ? ' zero' : ' ok';
         if (d === dl) cls += ' dl';
         if (d > 1 && (d - 1) % wk === 0) cls += ' wk';
-        h += '<td class="' + cls + '">' + (v == null ? '' : fmt(v, 2)) + '</td>';
+        if (isOver && (!ex || d < ex.d) && v > An.cap[k] + 1e-9) ex = { d: d, k: nm, lst: lst, need: v, cap: An.cap[k] };
+        h += '<td class="' + cls + '"' + (lst.length ? ' title="Ngày ' + d + ': ' + esc(lst.join(' + ')) + '"' : '') + '>' + (v == null ? '' : anyPart ? fmt(v * SH, 1) : fmt(v, 2)) + '</td>';
       }
       h += '</tr>';
     });
-    // số giờ làm của từng người trong từng ngày (tối đa số giờ làm việc thông thường)
-    if (An.pers.persons.length) {
-      h += '<tr class="sep"><td class="lab">Số giờ làm của từng người mỗi ngày (tối đa ' + fmt(stdH()) + ' giờ)</td><td colspan="' + H + '"></td></tr>';
-      An.pers.persons.forEach(function (x) {
-        h += '<tr class="pr"><td class="lab">' + esc(x.label) + '</td>';
+    // từng người: chỉ cần khi vị trí có từ 2 người trở lên và có việc làm ít hơn cả ngày (vị trí 1 người thì trùng với dòng trên)
+    var shown = An.pers.persons.filter(function (x) { return anyPart && (x.type === '*' || An.cap[x.type] > 1); });
+    if (shown.length) {
+      h += '<tr class="sep"><td class="lab">Số giờ làm của từng người mỗi ngày</td><td colspan="' + H + '"></td></tr>';
+      shown.forEach(function (x) {
+        h += '<tr class="pr"><td class="lab">' + esc(x.label) + ' <small>(tối đa ' + fmt(SH) + ' giờ)</small></td>';
         for (var d = 1; d <= H; d++) {
           var v = d <= An.finish ? x.load[d] : null, cls = 'ld', tip = '';
           if (v != null) {
             cls += v > 1 + 1e-9 || x.segs.some(function (s) { return s.forced && s.a <= d && d <= s.b; }) ? ' over' : v === 0 ? ' zero' : ' ok';
-            tip = x.segs.filter(function (s) { return s.a <= d && d <= s.b; }).map(function (s) { return s.task + (state.pool ? ' (' + s.type + ')' : '') + ' ' + hTxt(s.f); }).join(', ');
+            tip = x.segs.filter(function (s) { return s.a <= d && d <= s.b; }).map(function (s) { return s.task + (state.pool ? ' (' + s.type + ')' : '') + ' ' + hTxt(s.f); }).join(' + ');
           }
           if (d === dl) cls += ' dl';
           if (d > 1 && (d - 1) % wk === 0) cls += ' wk';
-          h += '<td class="' + cls + '"' + (tip ? ' title="Ngày ' + d + ': ' + esc(tip) + '"' : '') + '>' + (v == null ? '' : fmt(v * stdH(), 2)) + '</td>';
+          h += '<td class="' + cls + '"' + (tip ? ' title="Ngày ' + d + ': ' + esc(tip) + '"' : '') + '>' + (v == null ? '' : fmt(v * SH, 1)) + '</td>';
         }
         h += '</tr>';
       });
     }
     h += '</tbody></table>';
+    if (ex) h += '<p class="exnote">Ví dụ ngày ' + ex.d + ', ' + ex.k + ': ' + esc(ex.lst.join(' + ')) + ' = ' + (anyPart ? fmt(ex.need * SH, 1) + ' giờ, trong khi ' + ex.cap + ' người chỉ làm được ' + fmt(ex.cap * SH) + ' giờ' : fmt(ex.need, 2) + ' người, trong khi chỉ có ' + ex.cap + ' người') + ' → quá tải; cần dời việc hoặc thêm người. Rê chuột vào ô để xem ngày đó có những việc nào.</p>';
     var sl = $(wrap).scrollLeft, stp = $(wrap).scrollTop;
     $(wrap).innerHTML = h; $(wrap).scrollLeft = sl; $(wrap).scrollTop = stp;
   }
@@ -1107,15 +1125,16 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
     if (A.valid) h += '<div class="note ok"><b>Lịch hợp lệ:</b> không nguồn lực nào quá tải, mọi công việc đúng trình tự. Thời gian dự án ' + A.finish + ' ngày làm việc.</div>';
     $('issues').innerHTML = h;
     // tình trạng sử dụng từng nguồn lực
-    var u = '<h3>Tình trạng sử dụng nguồn lực theo lịch này</h3><div class="tablewrap"><table><tr><th class="l">Nguồn lực</th><th class="l">Quá tải (ngày làm việc thứ)</th><th>Cao nhất</th><th class="l">Không được sử dụng</th>' + (A.keys.some(function (k) { return A.cap[k] > 1; }) ? '<th class="l">Dùng chưa hết (còn người rỗi)</th>' : '') + '<th>Ngày công</th></tr>';
-    var multi = A.keys.some(function (k) { return A.cap[k] > 1; });
+    var u = '<h3>Tình trạng sử dụng nguồn lực theo lịch này</h3><div class="tablewrap"><table><tr><th class="l">Nguồn lực</th><th class="l">Quá tải (ngày làm việc thứ)</th><th>Cao nhất</th><th class="l">Không được sử dụng</th>' + (A.keys.some(function (k) { return A.cap[k] > 1; }) || anyPartial() ? '<th class="l">Dùng chưa hết (' + (anyPartial() ? 'còn giờ rỗi' : 'còn người rỗi') + ')</th>' : '') + '<th>Ngày công <small>(' + fmt(stdH()) + ' giờ/ngày công)</small></th></tr>';
+    var hrsMode = anyPartial();
+    var multi = hrsMode || A.keys.some(function (k) { return A.cap[k] > 1; });
     A.keys.forEach(function (k) {
       var zero = [], part = [], wsum = 0;
       for (var d = 1; d <= A.finish; d++) { var v = A.load[k][d]; wsum += v; if (v === 0) zero.push(d); else if (v < A.cap[k] - 1e-9) part.push(d); }
       var pk = A.peak[k], pct = A.cap[k] > 0 ? Math.round(pk / A.cap[k] * 100) + '%' : '—';
-      u += '<tr><td class="l"><b>' + (k === '*' ? 'Tổng số người' : esc(k)) + '</b> <small class="muted">(sẵn có ' + A.cap[k] + ')</small></td><td class="l">' + (A.over[k].length ? PBNL.ranges(A.over[k]) : 'Không') + '</td><td>' + fmt(pk) + ' người (' + pct + ')</td><td class="l">' + (zero.length ? PBNL.ranges(zero) : 'Không') + '</td>' + (multi ? '<td class="l">' + (part.length ? PBNL.ranges(part) : 'Không') + '</td>' : '') + '<td>' + fmt(wsum) + '</td></tr>';
+      u += '<tr><td class="l"><b>' + (k === '*' ? 'Tổng số người' : esc(k)) + '</b> <small class="muted">(sẵn có ' + A.cap[k] + ')</small></td><td class="l">' + (A.over[k].length ? PBNL.ranges(A.over[k]) : 'Không') + '</td><td>' + (hrsMode ? fmt(pk * stdH(), 1) + ' / ' + fmt(A.cap[k] * stdH()) + ' giờ' : fmt(pk) + ' người') + ' (' + pct + ')</td><td class="l">' + (zero.length ? PBNL.ranges(zero) : 'Không') + '</td>' + (multi ? '<td class="l">' + (part.length ? PBNL.ranges(part) : 'Không') + '</td>' : '') + '<td>' + fmt(wsum) + '</td></tr>';
     });
-    u += '</table></div><p class="muted">Tính trong khoảng từ ngày 1 đến ngày kết thúc của lịch (' + A.finish + '). Mức sử dụng = số người cần ÷ số người sẵn có.</p>';
+    u += '</table></div><p class="muted">Tính trong khoảng từ ngày 1 đến ngày kết thúc của lịch (' + A.finish + '). Mức sử dụng = ' + (hrsMode ? 'số giờ cần ÷ số giờ sẵn có (số người × ' + fmt(stdH()) + ' giờ)' : 'số người cần ÷ số người sẵn có') + '.</p>';
     if (A.pers.persons.length) {
       u += '<h4>Phân công cho từng người</h4><div class="tablewrap"><table><tr><th class="l">Người</th><th class="l">Công việc đảm nhận (ngày, số giờ/ngày nếu không làm cả ngày)</th><th class="l">Quá tải (ngày làm việc thứ)</th><th>Ngày công</th></tr>';
       A.pers.persons.forEach(function (x) {
@@ -1222,7 +1241,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
         while (b - a > 1e-9) { var nd = Math.floor(a / h + 1e-9), end = Math.min(b, (nd + 1) * h); hrs[nd + 1] = (hrs[nd + 1] || 0) + end - a; tot += end - a; a = end; }
       });
       var crit = C.r[p.task].slack === 0;
-      g += '<tr><td class="lab"><b>' + esc(p.label) + '</b> <small>· ' + fmt(p.dur * cd.stdH) + ' giờ</small></td>';
+      g += '<tr><td class="lab"><b>' + esc(p.label) + '</b> <small>· ' + fmt(p.dur * cd.stdH) + ' giờ lịch gốc</small></td>';
       for (var d2 = 1; d2 <= H; d2++) {
         var v = hrs[d2] || 0, full = v >= h - 1e-9;
         g += '<td class="c' + (v ? ' on' + (crit ? ' crit' : '') : '') + wkc(d2) + '" style="cursor:default"' + (v ? ' title="' + esc(p.task) + ', ngày ' + d2 + ': ' + fmt(v) + ' giờ"' : '') + '>' + (v && !full ? fmt(v) : '') + '</td>';
@@ -1256,7 +1275,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
       g += '<td class="tot" title="Tổng số người-ngày làm việc">' + sum + '</td></tr>';
     });
     g += '</tbody></table></div>';
-    g += '<p class="muted" style="font-size:.86rem">Cột tô tím ở dòng tiêu đề là ngày nghỉ trong tuần (ngày thứ ' + (cd.stdD + 1) + (dpw > cd.stdD + 1 ? '–' + dpw : '') + ' của tuần), làm thêm ×' + fmt((100 + cd.addHo) / 100) + '. Dòng công việc: ô đầy là làm trọn ' + fmt(h) + ' giờ; số trong ô là số giờ khi không trọn ngày. Dòng từng người: <span class="lg ok">8</span> = giờ trong giờ; <span class="lg otc">8+4</span> = ' + fmt(cd.stdH) + ' giờ trong giờ + giờ ngoài giờ (×' + fmt((100 + cd.addOt) / 100) + '); <span class="lg hoc">12</span> = giờ làm ngày nghỉ; ô xám = không làm. Rê chuột vào ô để xem chi tiết.</p>';
+    g += '<p class="muted" style="font-size:.86rem">Cột tô tím ở dòng tiêu đề là ngày nghỉ trong tuần (ngày thứ ' + (cd.stdD + 1) + (dpw > cd.stdD + 1 ? '–' + dpw : '') + ' của tuần), làm thêm ×' + fmt((100 + cd.addHo) / 100) + '. Dòng công việc: số giờ ghi cạnh tên là thời gian công việc chiếm trên lịch gốc (số ngày × ' + fmt(cd.stdH) + ' giờ), không phải số giờ công; ô đầy là công việc diễn ra trọn ' + fmt(h) + ' giờ của ngày; số trong ô là số giờ khi không trọn ngày. Ai làm bao nhiêu giờ xem ở dòng từng người. Dòng từng người: <span class="lg ok">8</span> = giờ trong giờ; <span class="lg otc">8+4</span> = ' + fmt(cd.stdH) + ' giờ trong giờ + giờ ngoài giờ (×' + fmt((100 + cd.addOt) / 100) + '); <span class="lg hoc">12</span> = giờ làm ngày nghỉ; ô xám = không làm. Rê chuột vào ô để xem chi tiết.</p>';
     return g;
   }
 
@@ -1462,6 +1481,8 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
   $('ans5Box').addEventListener('toggle', renderAns5);
 
   // Gantt chỉ để xem (đáp án, lịch thử)
+  // có công việc làm ít hơn cả ngày → các bảng tải hiện theo giờ thay cho số người lẻ
+  function anyPartial() { return parts.some(function (p) { return p.use.some(function (u) { return u.frac != null && u.frac < 1 - 1e-9; }); }); }
   function ganttStatic(sched, An, H, title) {
     var dl = deadline(), wk = Math.round(state.cond.stdD) || 5;
     var g = '<div class="gwrap"><table class="g"><thead><tr><th class="lab">' + esc(title) + '</th>';
@@ -1477,15 +1498,16 @@ footer{color:var(--muted);font-size:.85rem;margin-top:24px;text-align:justify}
       }
       g += '</tr>';
     });
-    g += '<tr class="sep"><td class="lab">Số người cần / sẵn có</td><td colspan="' + H + '"></td></tr>';
+    var hm = anyPartial(), SH = stdH();
+    g += '<tr class="sep"><td class="lab">' + (hm ? 'Số giờ cần / sẵn có mỗi ngày (giờ)' : 'Số người cần / sẵn có') + '</td><td colspan="' + H + '"></td></tr>';
     An.keys.forEach(function (k) {
-      g += '<tr><td class="lab"><b>' + (k === '*' ? 'Tổng số người' : esc(k)) + '</b> <small>(sẵn có ' + An.cap[k] + ')</small></td>';
+      g += '<tr><td class="lab"><b>' + (k === '*' ? 'Tổng số người' : esc(k)) + '</b> <small>(sẵn có ' + An.cap[k] + ' người' + (hm ? ' = ' + fmt(An.cap[k] * SH) + ' giờ' : '') + ')</small></td>';
       for (var d3 = 1; d3 <= H; d3++) {
         var v = d3 <= An.finish ? An.load[k][d3] : null, cls2 = 'ld';
         if (v != null) cls2 += An.over[k].indexOf(d3) >= 0 ? ' over' : v === 0 ? ' zero' : ' ok';
         if (d3 === dl) cls2 += ' dl';
         if (d3 > 1 && (d3 - 1) % wk === 0) cls2 += ' wk';
-        g += '<td class="' + cls2 + '">' + (v == null ? '' : fmt(v, 2)) + '</td>';
+        g += '<td class="' + cls2 + '">' + (v == null ? '' : hm ? fmt(v * SH, 1) : fmt(v, 2)) + '</td>';
       }
       g += '</tr>';
     });

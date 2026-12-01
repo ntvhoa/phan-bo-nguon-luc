@@ -165,7 +165,12 @@
       var nm = k === '*' ? 'Tổng số người' : k, s = {};
       over[k].forEach(function (d) { s[d] = 1; });
       var extra = aggOver[k] ? [] : pers.over[k].filter(function (d) { return !s[d]; });
-      if (over[k].length) issues.push({ k: 'over', type: k, msg: nm + ' quá tải ngày ' + ranges(over[k]) + ' (cao nhất cần ' + String(Math.round(peak[k] * 100) / 100).replace('.', ',') + ' người, sẵn có ' + cap[k] + ').' });
+      // có việc làm ít hơn cả ngày → báo theo giờ (số người lẻ như 1,63 khó hiểu)
+      var hm = parts.some(function (p) { return p.use.some(function (u) { return u.frac != null && u.frac < 1 - EPS; }); }), sh = opt.stdH || 8;
+      var nf = function (x) { return String(Math.round(x * 100) / 100).replace('.', ','); };
+      if (over[k].length) issues.push({ k: 'over', type: k, msg: nm + ' quá tải ngày ' + ranges(over[k]) + (hm
+        ? ' (cao nhất cần ' + nf(peak[k] * sh) + ' giờ/ngày, trong khi ' + cap[k] + ' người làm được ' + nf(cap[k] * sh) + ' giờ).'
+        : ' (cao nhất cần ' + nf(peak[k]) + ' người, sẵn có ' + cap[k] + ').') });
       if (extra.length) issues.push({ k: 'over', type: k, msg: nm + ' ngày ' + ranges(extra) + ': tổng số người cần không vượt ' + cap[k] + ' nhưng ' + (pers.exact[k] ? 'không chia được' : 'trang chưa tìm được cách chia') + ' cho từng người (mỗi phần việc do trọn một người làm, mỗi người không quá số giờ làm việc thông thường mỗi ngày).' });
       extra.forEach(function (d) { over[k].push(d); });
       over[k].sort(function (a, b) { return a - b; });
